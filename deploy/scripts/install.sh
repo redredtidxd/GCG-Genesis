@@ -7,9 +7,13 @@
 # Instala todo en PostgreSQL (sin SQLite), sin dominio ni HTTPS: la API sirve
 # también la web compilada en http://IP_DEL_SERVIDOR:8090.
 # Clona o actualiza el repositorio en /opt/genesis, crea el usuario genesis,
-# la base de datos y el entorno /etc/genesis/genesis.env, instala Python/Node,
+# la base de datos y el entorno /etc/genesis/genesis.env, instala Python 3.11/Node,
 # compila el frontend, ejecuta las migraciones Alembic y activa los servicios
 # systemd genesis-api y genesis-worker.
+#
+# Es idempotente y se puede reanudar tras un fallo: no borra la base de datos,
+# no sobrescribe /etc/genesis/genesis.env y reconstruye .venv si se creó con
+# una versión de Python anterior a 3.11. Nunca cambia el python3 del sistema.
 #
 # Variables opcionales (tras sudo, por ejemplo:
 #   curl -fsSL .../install.sh | sudo env GENESIS_PORT=8091 GENESIS_PUBLIC_HOST=192.168.1.50 bash):
@@ -21,6 +25,7 @@
 #   GENESIS_PUBLIC_URL=...     URL pública completa (por ejemplo http://10.0.0.5:8090)
 #   GENESIS_DB_NAME=genesis    base de datos PostgreSQL
 #   GENESIS_DB_USER=genesis    usuario PostgreSQL
+#   GENESIS_PYTHON_BIN=python3.11  ejecutable Python >= 3.11 para Genesis
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -45,6 +50,9 @@ DB_NAME="${GENESIS_DB_NAME:-genesis}"
 DB_USER="${GENESIS_DB_USER:-genesis}"
 DB_HOST="${GENESIS_DB_HOST:-127.0.0.1}"
 DB_PORT="${GENESIS_DB_PORT:-5432}"
+# Ejecutable Python explícito para Genesis. No se usa el python3 del sistema
+# (Ubuntu 22.04 trae 3.10) ni se cambia el Python predeterminado del sistema.
+PYTHON_BIN="${GENESIS_PYTHON_BIN:-python3.11}"
 
 if ! [[ "${PORT}" =~ ^[0-9]+$ ]] || ((PORT < 1 || PORT > 65535)); then
   echo "GENESIS_PORT no es un puerto válido: ${PORT}" >&2
@@ -59,11 +67,54 @@ if [[ ! "${DB_NAME}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || [[ ! "${DB_USER}" =~ ^[A-
   exit 1
 fi
 
-echo "[1/9] Instalando paquetes del sistema (Python, Git, PostgreSQL, Node 20)"
+add_deadsnakes_ppa() {
+  echo "Python 3.11 no está en los repositorios configurados; añadiendo el PPA deadsnakes para Ubuntu…"
+  apt-get install -y --no-install-recommends software-properties-common
+  add-apt-repository -y ppa:deadsnakes/ppa
+  apt-get update
+}
+
+echo "[1/9] Instalando paquetes del sistema (Python 3.11, Git, PostgreSQL, Node 20)"
 apt-get update
 apt-get install -y --no-install-recommends \
-  python3 python3-venv python3-pip git curl ca-certificates build-essential \
+  git curl ca-certificates build-essential \
   rsync openssl postgresql postgresql-contrib postgresql-client
+
+# Python >= 3.11 explícito (gcg-genesis-backend exige requires-python >=3.11).
+# Ubuntu 22.04 trae Python 3.10 por defecto: se instala 3.11 aparte y se usa
+# siempre PYTHON_BIN; el python3 del sistema no se modifica.
+if ! apt-cache show python3.11 >/dev/null 2>&1 || ! apt-cache show python3.11-venv >/dev/null 2>&1; then
+  # shellcheck disable=SC1091
+  source /etc/os-release
+  if [[ "${ID:-}" != "ubuntu" ]]; then
+    echo "ERROR: Python 3.11/python3.11-venv no están disponibles en este sistema (${PRETTY_NAME:-desconocido})." >&2
+    echo "Instala Python >=3.11 y vuelve a ejecutar el instalador, o indica el ejecutable con GENESIS_PYTHON_BIN." >&2
+    exit 1
+  fi
+  add_deadsnakes_ppa
+fi
+if ! apt-get install -y --no-install-recommends python3.11 python3.11-venv; then
+  # Reintento por si el índice de apt estaba desactualizado en Ubuntu.
+  # shellcheck disable=SC1091
+  source /etc/os-release
+  if [[ "${ID:-}" != "ubuntu" ]]; then
+    echo "ERROR: no se pudo instalar python3.11 y python3.11-venv." >&2
+    exit 1
+  fi
+  add_deadsnakes_ppa
+  apt-get install -y --no-install-recommends python3.11 python3.11-venv
+fi
+
+if ! command -v "${PYTHON_BIN}" >/dev/null 2>&1; then
+  echo "ERROR: no se encuentra el ejecutable Python '${PYTHON_BIN}'. Instala Python 3.11 o ajusta GENESIS_PYTHON_BIN." >&2
+  exit 1
+fi
+if ! "${PYTHON_BIN}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)'; then
+  echo "ERROR: ${PYTHON_BIN} es $("${PYTHON_BIN}" -c 'import sys; print(".".join(str(p) for p in sys.version_info[:3]))' 2>/dev/null || echo desconocido); GCG Genesis requiere Python >= 3.11." >&2
+  exit 1
+fi
+PYTHON_VERSION="$("${PYTHON_BIN}" -c 'import sys; print(".".join(str(p) for p in sys.version_info[:3]))')"
+echo "Python para Genesis: ${PYTHON_BIN} (${PYTHON_VERSION})"
 
 if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 20 ]] || ! command -v npm >/dev/null 2>&1; then
   curl -fsSL https://deb.nodesource.com/setup_20.x -o /tmp/genesis-nodesource.sh
@@ -74,9 +125,11 @@ fi
 
 echo "[2/9] Obteniendo Genesis desde GitHub (${BRANCH})"
 if [[ -d "${APP_DIR}/.git" ]]; then
-  git -C "${APP_DIR}" fetch --prune origin
-  git -C "${APP_DIR}" checkout -B "${BRANCH}" "origin/${BRANCH}"
-  git -C "${APP_DIR}" reset --hard "origin/${BRANCH}"
+  # El chown de una ejecución anterior deja el repo a nombre de genesis; se usa
+  # safe.directory explícito para que root pueda actualizarlo sin cambiar la config global de git.
+  git -c safe.directory="${APP_DIR}" -C "${APP_DIR}" fetch --prune origin
+  git -c safe.directory="${APP_DIR}" -C "${APP_DIR}" checkout -B "${BRANCH}" "origin/${BRANCH}"
+  git -c safe.directory="${APP_DIR}" -C "${APP_DIR}" reset --hard "origin/${BRANCH}"
 elif [[ -e "${APP_DIR}" ]] && [[ -n "$(ls -A "${APP_DIR}" 2>/dev/null || true)" ]]; then
   echo "${APP_DIR} existe y no es un clon git de Genesis. Usa otra ruta con GENESIS_DIR." >&2
   exit 1
@@ -85,8 +138,11 @@ else
 fi
 
 echo "[3/9] Creando usuario, carpetas y base de datos PostgreSQL"
+if ! getent group "${SERVICE_USER}" >/dev/null 2>&1; then
+  groupadd --system "${SERVICE_USER}"
+fi
 id -u "${SERVICE_USER}" >/dev/null 2>&1 || \
-  useradd --system --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin "${SERVICE_USER}"
+  useradd --system --gid "${SERVICE_USER}" --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin "${SERVICE_USER}"
 install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" "${DATA_DIR}" "${DATA_DIR}/artifacts"
 install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" /var/log/genesis
 install -d -m 750 -o root -g "${SERVICE_USER}" "${ENV_DIR}"
@@ -104,7 +160,8 @@ if [[ -f "${ENV_FILE}" ]]; then
 fi
 
 if [[ -n "${EXISTING_DB_URL}" ]]; then
-  DB_PASSWORD="$(python3 -c 'import sys, urllib.parse; u = urllib.parse.urlsplit(sys.argv[1]); print(urllib.parse.unquote(u.password or ""))' "${EXISTING_DB_URL}")"
+  # Conserva la contraseña ya guardada en genesis.env (URL decodificada).
+  DB_PASSWORD="$("${PYTHON_BIN}" -c 'import sys, urllib.parse; u = urllib.parse.urlsplit(sys.argv[1]); print(urllib.parse.unquote(u.password or ""))' "${EXISTING_DB_URL}")"
   if [[ -z "${DB_PASSWORD}" ]]; then
     echo "ERROR: no se pudo leer la contraseña de PostgreSQL de ${ENV_FILE}." >&2
     exit 1
@@ -130,13 +187,13 @@ if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='
 fi
 runuser -u postgres -- psql -d "${DB_NAME}" -c "GRANT ALL ON SCHEMA public TO \"${DB_USER}\";" >/dev/null
 
-PUBLIC_HOST="${GENESIS_PUBLIC_HOST:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
+PUBLIC_HOST="${GENESIS_PUBLIC_HOST:-$(hostname -I 2>/dev/null | awk '{print $1}' || true)}"
 if [[ -z "${PUBLIC_HOST}" ]]; then
   PUBLIC_HOST="127.0.0.1"
 fi
 PUBLIC_URL="${GENESIS_PUBLIC_URL:-http://${PUBLIC_HOST}:${PORT}}"
 PUBLIC_URL="${PUBLIC_URL%/}"
-URL_HOST="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).hostname or "")' "${PUBLIC_URL}")"
+URL_HOST="$("${PYTHON_BIN}" -c 'import sys, urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).hostname or "")' "${PUBLIC_URL}")"
 ALLOWED_HOSTS="$(printf '%s\n' "${PUBLIC_HOST}" "${URL_HOST}" "127.0.0.1" "localhost" | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)"
 ALLOWED_ORIGINS="$(printf '%s\n' "${PUBLIC_URL}" "http://127.0.0.1:${PORT}" "http://localhost:${PORT}" | awk '!seen[$0]++' | paste -sd, -)"
 
@@ -176,12 +233,52 @@ else
   echo "[4/9] Conservando ${ENV_FILE} existente (no se sobrescriben secretos ni configuración)"
 fi
 
-echo "[5/9] Instalando dependencias de Python y del worker (PyTorch CPU)"
+echo "[5/9] Preparando entorno virtual Python ${PYTHON_VERSION} e instalando dependencias (worker, PyTorch CPU)"
 cd "${APP_DIR}/backend"
-python3 -m venv .venv
-.venv/bin/pip install --upgrade pip wheel >/dev/null
-.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
-.venv/bin/pip install ".[worker]"
+VENV_DIR="${APP_DIR}/backend/.venv"
+VENV_PY="${VENV_DIR}/bin/python"
+TARGET_PY_MINOR="$("${PYTHON_BIN}" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+
+NEED_VENV=0
+if [[ -d "${VENV_DIR}" ]]; then
+  VENV_PY_MINOR="$("${VENV_PY}" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+  if [[ -z "${VENV_PY_MINOR}" ]]; then
+    echo "El .venv existente no es válido; se reconstruye con Python ${TARGET_PY_MINOR}."
+    NEED_VENV=1
+  elif [[ "${VENV_PY_MINOR}" != "${TARGET_PY_MINOR}" ]]; then
+    echo "El .venv existente usa Python ${VENV_PY_MINOR}; se reconstruye con Python ${TARGET_PY_MINOR} (${PYTHON_BIN})."
+    NEED_VENV=1
+  elif ! "${VENV_PY}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    echo "El .venv existente usa Python < 3.11; se reconstruye con Python ${TARGET_PY_MINOR} (${PYTHON_BIN})."
+    NEED_VENV=1
+  fi
+else
+  NEED_VENV=1
+fi
+
+if [[ "${NEED_VENV}" -eq 1 ]]; then
+  # Solo se elimina el entorno virtual; la base de datos, genesis.env y los
+  # artefactos en /var/lib/genesis no se tocan.
+  rm -rf "${VENV_DIR}"
+  "${PYTHON_BIN}" -m venv "${VENV_DIR}"
+fi
+
+if [[ ! -x "${VENV_PY}" ]]; then
+  echo "ERROR: no se creó ${VENV_PY}. Revisa que python3.11-venv esté instalado." >&2
+  exit 1
+fi
+if ! "${VENV_PY}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)'; then
+  echo "ERROR: ${VENV_PY} no usa Python >= 3.11." >&2
+  exit 1
+fi
+echo "Entorno virtual: ${VENV_PY} (Python $("${VENV_PY}" -c 'import sys; print(sys.version.split()[0])'))"
+
+# Todas las dependencias y migraciones usan el Python del entorno virtual.
+"${VENV_PY}" -m pip install --upgrade pip wheel >/dev/null
+"${VENV_PY}" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+"${VENV_PY}" -m pip install ".[worker]"
+"${VENV_PY}" -m pip check
+"${VENV_PY}" -c 'import sys, fastapi, alembic, psycopg, torch, tokenizers, safetensors, numpy; assert sys.version_info >= (3, 11), sys.version; print("Dependencias OK con Python " + sys.version.split()[0] + " (" + sys.executable + ")")'
 
 echo "[6/9] Compilando la interfaz web"
 cd "${APP_DIR}/frontend"
@@ -189,21 +286,29 @@ npm ci --no-audit --no-fund
 npm run build
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "${APP_DIR}" "${DATA_DIR}" /var/log/genesis
 
-echo "[7/9] Ejecutando migraciones Alembic en PostgreSQL"
+echo "[7/9] Ejecutando migraciones Alembic en PostgreSQL con el entorno virtual"
 # Se ejecutan como genesis con el entorno real (PostgreSQL) y se comprueba que no hay deriva.
-su -s /bin/bash "${SERVICE_USER}" -c "set -a; . '${ENV_FILE}'; set +a; cd '${APP_DIR}/backend' && .venv/bin/alembic upgrade head && .venv/bin/alembic check"
+su -s /bin/bash "${SERVICE_USER}" -c "set -e; set -a; . '${ENV_FILE}'; set +a; cd '${APP_DIR}/backend' && '${VENV_PY}' -m alembic upgrade head && '${VENV_PY}' -m alembic check"
 
 echo "[8/9] Instalando servicios systemd y configurando el puerto ${PORT}"
-install -m 644 "${APP_DIR}/deploy/systemd/genesis-api.service" /etc/systemd/system/genesis-api.service
-install -m 644 "${APP_DIR}/deploy/systemd/genesis-worker.service" /etc/systemd/system/genesis-worker.service
-sed -i "s/--port 8090/--port ${PORT}/g" /etc/systemd/system/genesis-api.service
+API_UNIT="/etc/systemd/system/genesis-api.service"
+WORKER_UNIT="/etc/systemd/system/genesis-worker.service"
+install -m 644 "${APP_DIR}/deploy/systemd/genesis-api.service" "${API_UNIT}"
+install -m 644 "${APP_DIR}/deploy/systemd/genesis-worker.service" "${WORKER_UNIT}"
+sed -i "s|/opt/genesis|${APP_DIR}|g; s/--port 8090/--port ${PORT}/g" "${API_UNIT}"
+sed -i "s|/opt/genesis|${APP_DIR}|g" "${WORKER_UNIT}"
+if ! grep -Fq "${VENV_PY}" "${API_UNIT}" || ! grep -Fq "${VENV_PY}" "${WORKER_UNIT}"; then
+  echo "ERROR: las unidades systemd no usan el entorno virtual ${VENV_PY}." >&2
+  exit 1
+fi
+echo "Systemd usa el entorno virtual: ${VENV_PY}"
 systemctl daemon-reload
 systemctl enable genesis-api genesis-worker >/dev/null
 systemctl restart genesis-api genesis-worker
 
-echo "[9/9] Verificando salud HTTP"
+echo "[9/9] Verificando salud HTTP, PostgreSQL y servicios"
 HEALTH_OK=0
-for _ in $(seq 1 30); do
+for _ in $(seq 1 45); do
   if curl -fsS --max-time 4 "http://127.0.0.1:${PORT}/api/v1/health" >/tmp/genesis-health.json 2>/dev/null; then
     HEALTH_OK=1
     break
@@ -216,8 +321,35 @@ if [[ "${HEALTH_OK}" -ne 1 ]]; then
   journalctl -u genesis-worker -n 30 --no-pager >&2 || true
   exit 1
 fi
-cat /tmp/genesis-health.json; echo
+if ! "${PYTHON_BIN}" -c 'import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data.get("status") != "ok":
+    raise SystemExit("status != ok: %r" % (data,))
+if data.get("database_dialect") != "postgresql":
+    raise SystemExit("database_dialect != postgresql: %r" % (data,))
+print("Salud OK: Genesis %s · BD %s" % (data.get("version", "?"), data.get("database_dialect")))
+' /tmp/genesis-health.json; then
+  echo "ERROR: /api/v1/health no confirma Genesis sano con PostgreSQL." >&2
+  cat /tmp/genesis-health.json >&2 || true
+  exit 1
+fi
 rm -f /tmp/genesis-health.json
+
+WORKER_OK=0
+for _ in $(seq 1 15); do
+  if systemctl is-active --quiet genesis-worker; then
+    WORKER_OK=1
+    break
+  fi
+  sleep 1
+done
+if [[ "${WORKER_OK}" -ne 1 ]] || ! systemctl is-active --quiet genesis-api; then
+  echo "ERROR: los servicios genesis-api/genesis-worker no están activos." >&2
+  systemctl --no-pager --full status genesis-api genesis-worker >&2 || true
+  journalctl -u genesis-api -n 60 --no-pager >&2 || true
+  journalctl -u genesis-worker -n 60 --no-pager >&2 || true
+  exit 1
+fi
 
 cat <<EOF
 
@@ -225,6 +357,8 @@ Genesis v0.9.0 instalado y en marcha.
   URL pública:      ${PUBLIC_URL}
   API / salud:      ${PUBLIC_URL}/api/v1/health
   Carpeta:          ${APP_DIR}
+  Python:           ${PYTHON_VERSION} (${PYTHON_BIN})
+  Entorno virtual:  ${VENV_PY}
   Entorno/secretos: ${ENV_FILE} (root:${SERVICE_USER}, 640)
   Base de datos:    PostgreSQL (${DB_NAME}, usuario ${DB_USER})
   Servicios:        genesis-api, genesis-worker
@@ -235,7 +369,8 @@ y el puerto ${PORT}, o escribe ${PUBLIC_URL} -> Guardar -> Comprobar estado.
 
 Notas:
 - Si el servidor tiene firewall (ufw/cloud), abre el puerto TCP ${PORT}.
-- Para actualizar: vuelve a ejecutar este mismo comando; conserva ${ENV_FILE}.
+- Para actualizar o reanudar: vuelve a ejecutar este mismo comando; conserva
+  ${ENV_FILE}, la base de datos PostgreSQL y reconstruye .venv si hace falta.
 - Copia de seguridad: sudo -u ${SERVICE_USER} GENESIS_ENV_FILE=${ENV_FILE} \\
     bash ${APP_DIR}/deploy/scripts/backup.sh /var/backups/genesis
 - No hay HTTPS porque no hay dominio. En una red no confiable, usa VPN o añade

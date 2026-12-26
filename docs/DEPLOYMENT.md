@@ -15,6 +15,9 @@ Repository: <https://github.com/redredtidxd/GCG-Genesis>
 - Linux server with `apt` and `systemd` (Debian/Ubuntu recommended), root or `sudo`.
 - Internet access for GitHub, apt, NodeSource, PyPI and the CPU PyTorch wheel.
 - TCP port `8090` free and allowed in the firewall (or set `GENESIS_PORT`).
+- Python `>= 3.11`: the installer installs `python3.11` and `python3.11-venv` explicitly
+  (adding the deadsnakes PPA on Ubuntu 22.04 if the configured repositories lack them). The
+  system default `python3` is not changed; Genesis always uses `PYTHON_BIN=python3.11`.
 - PostgreSQL is installed automatically by the installer; the backend refuses SQLite when
   `GENESIS_ENVIRONMENT=production`.
 - Optional GPU training: a worker node with a CUDA GPU and a CUDA build of PyTorch.
@@ -29,22 +32,35 @@ curl -fsSL https://raw.githubusercontent.com/redredtidxd/GCG-Genesis/main/deploy
 
 The installer is idempotent and does all of this:
 
-1. Installs system packages: Python 3, venv, pip, Git, curl, build tools, PostgreSQL server,
-   contrib and client tools, plus Node.js 20 if needed.
+1. Installs system packages: Git, curl, build tools, PostgreSQL server, contrib and client
+   tools, plus Node.js 20 if needed. Installs **`python3.11` and `python3.11-venv`** explicitly;
+   if the repositories do not provide them (Ubuntu 22.04), adds the deadsnakes PPA. It never
+   changes the system default `python3`; it defines `PYTHON_BIN=python3.11` and checks that its
+   version is `>= 3.11` before continuing.
 2. Clones `https://github.com/redredtidxd/GCG-Genesis.git` (branch `main`) into
    `/opt/genesis`. On later runs it fetches and resets that deployment folder to GitHub.
-3. Creates the `genesis` system user and `/var/lib/genesis/artifacts` storage.
-4. Starts PostgreSQL, creates role/database `genesis`, and generates a random DB password.
+3. Creates the `genesis` system user and `/var/lib/genesis/artifacts` storage (existing user,
+   group, role and database are reused; nothing is duplicated and no data is deleted).
+4. Starts PostgreSQL, creates role/database `genesis` only if missing, and generates a random
+   DB password only when `/etc/genesis/genesis.env` does not exist.
 5. Creates `/etc/genesis/genesis.env` (root:genesis, mode 640) on the first run with:
    PostgreSQL URL, HTTP public URL by IP, `GENESIS_ALLOW_INSECURE_HTTP=true`,
    `GENESIS_COOKIE_SECURE=false`, `GENESIS_FRONTEND_DIR=/opt/genesis/frontend/dist`, and
-   `GENESIS_EMAIL_DELIVERY=disabled`. Re-runs keep the existing file and its secrets.
-6. Installs backend + worker dependencies (`.[worker]`) with the CPU PyTorch wheel and builds
-   the frontend with `npm ci && npm run build`.
-7. Runs `alembic upgrade head` and `alembic check` against PostgreSQL as the `genesis` user.
-8. Installs and starts the systemd units `genesis-api` and `genesis-worker`; the API listens on
-   `0.0.0.0:8090` and serves both the UI and `/api`.
-9. Waits for `http://127.0.0.1:8090/api/v1/health` and prints the public URL.
+   `GENESIS_EMAIL_DELIVERY=disabled`. Re-runs keep the existing file, its secrets and the DB
+   password.
+6. Creates `backend/.venv` with `PYTHON_BIN` (if an existing `.venv` uses Python 3.10 or any
+   other version, it is removed and rebuilt with Python 3.11). Installs `pip`/`wheel`, the
+   CPU PyTorch wheel and `.[worker]` using that virtualenv, runs `pip check` and checks that
+   the dependencies import with Python `>= 3.11`. Builds the frontend with
+   `npm ci && npm run build`.
+7. Runs `"$VENV_PY" -m alembic upgrade head` and `"$VENV_PY" -m alembic check` against
+   PostgreSQL as the `genesis` user.
+8. Installs the systemd units `genesis-api` and `genesis-worker`. Both run
+   `.venv/bin/python -m ...` (Alembic, uvicorn and the worker); the installer checks that the
+   units point to the virtualenv, enables and restarts them, and the API listens on
+   `0.0.0.0:8090` serving both the UI and `/api`.
+9. Waits for `http://127.0.0.1:8090/api/v1/health` and verifies `status=ok`,
+   `database_dialect=postgresql`, and that both `genesis-api` and `genesis-worker` are active.
 
 Optional variables (pass them after `sudo env` in the pipe, for example
 `curl -fsSL .../install.sh | sudo env GENESIS_PORT=8091 GENESIS_PUBLIC_HOST=192.168.1.50 bash`):
@@ -59,6 +75,7 @@ Optional variables (pass them after `sudo env` in the pipe, for example
 | `GENESIS_BRANCH` | `main` | Branch to deploy. |
 | `GENESIS_DB_NAME` | `genesis` | PostgreSQL database. |
 | `GENESIS_DB_USER` | `genesis` | PostgreSQL role. |
+| `GENESIS_PYTHON_BIN` | `python3.11` | Explicit Python executable for Genesis (`>= 3.11`). |
 
 If the server uses `ufw`, open the port: `sudo ufw allow 8090/tcp`. Cloud providers also need
 the port allowed in their security group.
@@ -112,8 +129,18 @@ In the panel, open the **Genesis** tab:
 - The **Enlace para entrar a Genesis** card shows a clickable link. With the URL field empty it
   derives `http://<panel host>:<genesisPort>` (default port `8090`).
 - The tab shows the one-command installer and a **Copiar comando de instalación** button.
-- **Comprobar estado** checks `/api/v1/health` (including `PostgreSQL`) and the two systemd
-  units over SSH. The panel remains read-only for Genesis services.
+- **Comprobar estado** checks `/api/v1/health` (including `PostgreSQL`), the two systemd
+  units over SSH and the `.venv` Python version.
+- **Actualizar desde GitHub (servidor)** runs the same idempotent installer over SSH. It keeps
+  `/etc/genesis/genesis.env`, PostgreSQL and the data, and rebuilds `.venv` when needed.
+- **Subir a GitHub (Genesis)** runs `git add .`, commit and push in the local repository
+  configured with `genesisLocalRepoPath` on your PC (default
+  `C:\\Users\\User\\Desktop\\GCG Genesis`). The Main tab also has the push button and
+  **Deploy completo (Genesis)**.
+- **Servicio (systemd)** has **Estado**, **Encender**, **Apagar**, **Reiniciar** and **Ver logs**
+  for `genesis-api` and `genesis-worker` together, plus **Ver versión desplegada**.
+- Only `genesis*` keys are saved in the panel config; SSH auth, other projects and secrets on
+  the server are untouched. The SSH user needs passwordless `sudo -n` for install/systemd.
 
 ## 6. Backups and restore (PostgreSQL)
 
@@ -134,11 +161,14 @@ sudo systemctl start genesis-api genesis-worker
 
 Backups are not encrypted. Store them on encrypted storage and test a restore.
 
-## 7. Update
+## 7. Update and resume a partial install
 
-Run the same installer command. It fetches the latest `main` from GitHub, reinstalls Python
-dependencies, rebuilds the frontend, runs migrations and restarts both services while keeping
-`/etc/genesis/genesis.env`. Back up first.
+Run the same installer command (or **Actualizar desde GitHub (servidor)** in the panel). It
+fetches the latest `main` from GitHub, reuses the existing PostgreSQL role/database and data,
+keeps `/etc/genesis/genesis.env` and its password, rebuilds `backend/.venv` with Python 3.11
+when the existing one uses Python 3.10, reinstalls dependencies, rebuilds the frontend, runs
+migrations and restarts both services. A first attempt that stopped at any step can be resumed
+by running the same command again. Back up first for large upgrades.
 
 ## 8. Workers
 

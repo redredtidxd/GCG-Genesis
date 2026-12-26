@@ -58,7 +58,18 @@ external infrastructure.
   `GENESIS_COOKIE_SECURE=false` in production for this mode. Desktop client accepts HTTP URLs.
 - **panelcosasservidor v1:** Genesis tab shows a clickable link (automatic `http://host:port`
   when the URL field is empty), a port setting (default `8090`), and the copyable one-command
-  installer.
+  installer. It also includes **Subir a GitHub** for the local Genesis repository,
+  **Actualizar desde GitHub** using the server installer over SSH, **Encender/Apagar/Reiniciar**,
+  **Ver logs** and **Ver versión** for `genesis-api` and `genesis-worker`, plus
+  `genesisLocalRepoPath` in the panel config.
+- **Installer Python 3.11 fix (Ubuntu 22.04):** installs `python3.11` and `python3.11-venv`
+  explicitly (adds the deadsnakes PPA when the repositories do not provide them), defines
+  `PYTHON_BIN=python3.11`, checks `>= 3.11` before continuing, and uses that interpreter for
+  the virtualenv, dependencies and Alembic. An existing `.venv` created with Python 3.10 is
+  rebuilt with 3.11. Re-runs preserve `/etc/genesis/genesis.env`, the PostgreSQL database and
+  its data, and do not duplicate users or roles. The system default `python3` is unchanged.
+  The systemd units run `.venv/bin/python -m alembic`, `-m uvicorn` and `-m app.worker.worker`,
+  and the installer verifies the venv, migrations, PostgreSQL health and both active services.
 - **Docker Compose** now runs PostgreSQL 16 + API/UI + worker without Caddy/domain; Caddyfile is
   optional. Backup/restore scripts use the backend virtualenv and PostgreSQL tools.
 

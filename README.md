@@ -20,19 +20,27 @@ and is documented in `docs/COLAB.md`. No default passwords, no simulated GPU/VRA
 ## Quick deployment (PostgreSQL, no domain)
 
 On a Debian/Ubuntu server, one command installs Genesis from GitHub in `/opt/genesis` with
-PostgreSQL, Python/Node, the built web UI, migrations, and the `genesis-api` and
+PostgreSQL, Python 3.11, Node, the built web UI, migrations, and the `genesis-api` and
 `genesis-worker` systemd services. It serves **HTTP by IP on port 8090** (no domain or TLS):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/redredtidxd/GCG-Genesis/main/deploy/scripts/install.sh | sudo bash
 ```
 
+The installer installs **Python 3.11** explicitly (`python3.11` + `python3.11-venv`; it adds
+the deadsnakes PPA on Ubuntu 22.04 when needed), never changes the system default `python3`,
+and uses an explicit `PYTHON_BIN=python3.11` for the virtualenv, dependencies and Alembic. It
+requires Python `>= 3.11` before continuing and rebuilds `backend/.venv` if it was created with
+Python 3.10. Re-running the command resumes a partial installation: it keeps PostgreSQL and
+its data, existing users/databases and `/etc/genesis/genesis.env` (so passwords are not lost).
+
 Production requires PostgreSQL (`GENESIS_DATABASE_URL=postgresql+psycopg://...`); SQLite is
 rejected when `GENESIS_ENVIRONMENT=production`. The installer generates a random database
 password in `/etc/genesis/genesis.env`, keeps it on updates, and prints the public URL
 (`http://SERVER_IP:8090`). Open that URL to create the owner account. Full guide:
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The `panelcosasservidor` v1 Genesis tab shows the
-same command and a clickable link to the server.
+same command, a clickable link to the server, and controls to upload to GitHub, update from
+GitHub, and start/stop/restart Genesis.
 
 No training run, token count, checkpoint, or metric is simulated. Tokenizers are trained,
 imported, inspected, and exported; datasets are counted, split, shuffled, batch-tokenized, and

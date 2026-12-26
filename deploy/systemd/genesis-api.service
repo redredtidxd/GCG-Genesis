@@ -9,8 +9,8 @@ User=genesis
 Group=genesis
 WorkingDirectory=/opt/genesis/backend
 EnvironmentFile=/etc/genesis/genesis.env
-ExecStartPre=/opt/genesis/backend/.venv/bin/alembic upgrade head
-ExecStart=/opt/genesis/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8090 --proxy-headers --forwarded-allow-ips=127.0.0.1
+ExecStartPre=/opt/genesis/backend/.venv/bin/python -m alembic upgrade head
+ExecStart=/opt/genesis/backend/.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8090 --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
