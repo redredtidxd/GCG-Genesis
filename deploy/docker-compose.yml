@@ -1,0 +1,81 @@
+# GCG Genesis v0.9.0 single-host stack: Caddy (HTTPS + static UI), API, worker.
+# Usage:
+#   cp deploy/.env.production.example deploy/.env
+#   edit deploy/.env (set GENESIS_DOMAIN, secrets, SMTP)
+#   docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
+# This stack was NOT executed in the delivery environment because Docker is unavailable.
+# Replace the database URL with PostgreSQL before running more than one worker.
+
+services:
+  genesis-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: backend
+    environment:
+      GENESIS_ENVIRONMENT: production
+      GENESIS_DATABASE_URL: sqlite:////var/lib/genesis/genesis.db
+      GENESIS_ARTIFACT_ROOT: /var/lib/genesis/artifacts
+      GENESIS_AUTO_MIGRATE: "true"
+      GENESIS_ALLOWED_ORIGINS: https://${GENESIS_DOMAIN}
+      GENESIS_ALLOWED_HOSTS: ${GENESIS_DOMAIN}
+      GENESIS_PUBLIC_APP_URL: https://${GENESIS_DOMAIN}
+      GENESIS_COOKIE_SECURE: "true"
+      GENESIS_EXPOSE_DOCS: "false"
+      GENESIS_EMAIL_DELIVERY: ${GENESIS_EMAIL_DELIVERY:-disabled}
+      GENESIS_SMTP_HOST: ${GENESIS_SMTP_HOST:-}
+      GENESIS_SMTP_PORT: ${GENESIS_SMTP_PORT:-587}
+      GENESIS_SMTP_USERNAME: ${GENESIS_SMTP_USERNAME:-}
+      GENESIS_SMTP_PASSWORD: ${GENESIS_SMTP_PASSWORD:-}
+      GENESIS_SMTP_FROM: ${GENESIS_SMTP_FROM:-genesis@localhost}
+      GENESIS_SMTP_STARTTLS: ${GENESIS_SMTP_STARTTLS:-true}
+      GENESIS_TRAINING_INLINE_EXECUTION: "false"
+      GENESIS_EVALUATION_INLINE_EXECUTION: "false"
+    volumes:
+      - genesis-data:/var/lib/genesis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  genesis-worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: worker
+    environment:
+      GENESIS_ENVIRONMENT: production
+      GENESIS_DATABASE_URL: sqlite:////var/lib/genesis/genesis.db
+      GENESIS_ARTIFACT_ROOT: /var/lib/genesis/artifacts
+      GENESIS_TRAINING_INLINE_EXECUTION: "false"
+      GENESIS_EVALUATION_INLINE_EXECUTION: "false"
+    volumes:
+      - genesis-data:/var/lib/genesis
+    depends_on:
+      genesis-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: gateway
+    environment:
+      GENESIS_DOMAIN: ${GENESIS_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - genesis-api
+    restart: unless-stopped
+
+volumes:
+  genesis-data:
+  caddy-data:
+  caddy-config:

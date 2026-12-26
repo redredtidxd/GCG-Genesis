@@ -1,0 +1,165 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def _split_csv(value: str) -> list[str]:
+    return [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
+
+
+class Settings(BaseSettings):
+    """Runtime configuration. Every value can be set with a GENESIS_ env var."""
+
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_prefix="GENESIS_",
+        extra="ignore",
+    )
+
+    app_name: str = "GCG Genesis API"
+    environment: Literal["development", "test", "production"] = "development"
+    public_app_url: str = "http://localhost:5173"
+
+    # Account platform. Registration stays open unless explicitly disabled.
+    registration_enabled: bool = True
+    email_delivery: Literal["disabled", "console", "smtp"] = "disabled"
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "genesis@localhost"
+    smtp_starttls: bool = True
+    password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
+    email_verification_ttl_hours: int = Field(default=24, ge=1, le=168)
+    api_prefix: str = "/api/v1"
+    database_url: str = ""
+    auto_migrate: bool = True
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    allowed_hosts: str = "localhost,127.0.0.1,testserver"
+    session_cookie_name: str = "gcg_session"
+    session_ttl_hours: int = 24 * 7
+    cookie_secure: bool = False
+    log_level: str = "INFO"
+    expose_docs: bool = True
+    max_request_bytes: int = 1_000_000
+
+    # Shared artifact store and Phase 2 upload limits.
+    artifact_root: str = ""
+    max_upload_bytes: int = Field(default=25_000_000, gt=0, le=1_000_000_000)
+    max_storage_bytes: int = Field(default=500_000_000, gt=0)
+    max_dataset_records: int = Field(default=50_000, gt=0, le=5_000_000)
+    max_record_chars: int = Field(default=100_000, gt=0, le=10_000_000)
+
+    # Tokenizer Manager. GENESIS_UNEXUS_SOURCE_DIR is an optional, read-only
+    # directory containing authorized original uNexus tokenizer files.
+    max_tokenizer_file_bytes: int = Field(default=10_000_000, gt=0, le=100_000_000)
+    unexus_source_dir: str = ""
+
+    # M7 external source importer limits. The source tree/archive is always read-only.
+    source_import_max_file_bytes: int = Field(default=2_000_000_000, gt=0, le=8_000_000_000)
+    source_import_max_total_bytes: int = Field(default=10_000_000_000, gt=0, le=40_000_000_000)
+    source_import_max_files: int = Field(default=500, gt=0, le=5000)
+    source_import_archive_max_bytes: int = Field(default=500_000_000, gt=0, le=4_000_000_000)
+    source_import_archive_max_members: int = Field(default=1000, gt=0, le=5000)
+    source_import_max_compression_ratio: int = Field(default=1000, gt=0, le=100_000)
+
+    # Dataset Pipeline worker. Inline execution schedules the same worker code
+    # after an API request; disable it when a separate durable worker process runs.
+    pipeline_inline_execution: bool = True
+    pipeline_lease_seconds: int = Field(default=120, ge=5, le=3600)
+    pipeline_worker_poll_seconds: float = Field(default=2.0, gt=0, le=60.0)
+
+    # M4 Training Engine worker. Inline execution schedules the same training
+    # worker code after the start endpoint; disable it for a standalone worker.
+    training_inline_execution: bool = True
+    training_lease_seconds: int = Field(default=120, ge=5, le=3600)
+    training_worker_poll_seconds: float = Field(default=2.0, gt=0, le=60.0)
+
+    # M5 Checkpoint Manager retention and storage reporting. Retention defaults
+    # prioritize keeping resumable state over saving disk space.
+    checkpoint_keep_latest: int = Field(default=3, ge=1, le=100)
+    checkpoint_keep_best: int = Field(default=3, ge=0, le=100)
+    checkpoint_keep_manual: bool = True
+    checkpoint_storage_limit_bytes: int = Field(default=1_000_000_000, gt=0)
+
+    # M6 Worker System orchestration, leases, runtime limits, and scheduling.
+    worker_heartbeat_seconds: int = Field(default=15, ge=1, le=600)
+    worker_heartbeat_timeout_seconds: int = Field(default=45, ge=10, le=3600)
+    worker_enrollment_ttl_minutes: int = Field(default=10, ge=1, le=1440)
+    worker_token_ttl_days: int = Field(default=30, ge=1, le=3650)
+    worker_grace_seconds: int = Field(default=30, ge=1, le=3600)
+    worker_max_job_duration_minutes: int = Field(default=1440, ge=1, le=525_600)
+    worker_max_jobs_per_owner: int = Field(default=4, ge=1, le=1000)
+    worker_monitor_interval_seconds: int = Field(default=10, ge=1, le=3600)
+    worker_poll_seconds: float = Field(default=2.0, gt=0, le=60.0)
+    worker_rate_limit_per_minute: int = Field(default=180, ge=1, le=10_000)
+    worker_enroll_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
+    evaluation_inline_execution: bool = True
+
+    # M6 live event streaming.
+    event_ws_poll_seconds: float = Field(default=0.5, gt=0, le=30.0)
+    event_ws_heartbeat_seconds: int = Field(default=15, ge=1, le=300)
+    event_ws_rate_limit_per_minute: int = Field(default=120, ge=1, le=10_000)
+    event_ws_max_replay: int = Field(default=500, ge=1, le=5000)
+
+    # GPU Watcher monitoring protocol.
+    compute_heartbeat_timeout_seconds: int = Field(default=45, ge=10, le=600)
+    compute_heartbeat_min_interval_ms: int = Field(default=1000, ge=0, le=60_000)
+    agent_token_ttl_minutes: int = Field(default=60, ge=5, le=1440)
+    pairing_code_ttl_minutes: int = Field(default=10, ge=1, le=60)
+    pairing_rate_limit_per_minute: int = Field(default=20, ge=1, le=120)
+
+    @model_validator(mode="after")
+    def apply_defaults_and_guardrails(self) -> "Settings":
+        if not self.database_url:
+            database_path = (BACKEND_DIR / "data" / "genesis.db").as_posix()
+            self.database_url = f"sqlite:///{database_path}"
+        if not self.artifact_root:
+            self.artifact_root = (BACKEND_DIR / "data" / "artifacts").as_posix()
+
+        self.allowed_origins = ",".join(_split_csv(self.allowed_origins))
+        self.allowed_hosts = ",".join(item.strip() for item in self.allowed_hosts.split(",") if item.strip())
+
+        if "*" in self.allowed_origins_list:
+            raise ValueError("GENESIS_ALLOWED_ORIGINS cannot contain '*' because sessions use cookies.")
+
+        if self.environment == "production" and not self.cookie_secure:
+            raise ValueError("GENESIS_COOKIE_SECURE must be true when GENESIS_ENVIRONMENT=production.")
+
+        if self.environment == "production" and self.email_delivery == "console":
+            raise ValueError(
+                "GENESIS_EMAIL_DELIVERY=console logs secret links and is not allowed in production."
+            )
+
+        if self.email_delivery == "smtp" and not self.smtp_host:
+            raise ValueError("GENESIS_SMTP_HOST is required when GENESIS_EMAIL_DELIVERY=smtp.")
+
+        if self.environment == "production" and "expose_docs" not in self.model_fields_set:
+            self.expose_docs = False
+
+        if self.max_upload_bytes > self.max_storage_bytes:
+            raise ValueError("GENESIS_MAX_UPLOAD_BYTES cannot exceed GENESIS_MAX_STORAGE_BYTES.")
+
+        return self
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return _split_csv(self.allowed_origins)
+
+    @property
+    def allowed_hosts_list(self) -> list[str]:
+        return [item.strip() for item in self.allowed_hosts.split(",") if item.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

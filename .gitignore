@@ -1,0 +1,35 @@
+# Dependencies and environments
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local data and secrets
+backend/data/
+backend/.env
+.env
+.env.local
+*.db
+*.sqlite3
+
+# Build output
+frontend/dist/
+frontend/.vite/
+desktop/dist/
+desktop/build/
+*.tsbuildinfo
+*.log
+*.egg-info/
+
+# Local workspace files
+.freebuff/
+Nuevo Documento de texto*.txt
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

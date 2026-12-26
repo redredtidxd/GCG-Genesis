@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gcg-genesis-backend"
+version = "0.9.0"
+description = "GCG Genesis API and control plane."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.6,<1.0",
+  "uvicorn[standard]>=0.34.0,<1.0",
+  "sqlalchemy>=2.0.36,<3.0",
+  "alembic>=1.14.0,<2.0",
+  "pydantic>=2.10.4,<3.0",
+  "pydantic-settings>=2.7.0,<3.0",
+  "email-validator>=2.2.0,<3.0",
+  "argon2-cffi>=23.1.0,<26.0",
+  "python-multipart>=0.0.18,<1.0",
+  "psycopg[binary]>=3.2.3,<4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.4,<10.0",
+  "httpx>=0.28.1,<1.0",
+]
+# Execution-worker dependencies. Install explicitly; the web API never requires these.
+# CPU example: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+#              uv sync --extra worker
+worker = [
+  "torch>=2.5",
+  "safetensors>=0.4",
+  "numpy>=1.26",
+  "tokenizers>=0.20,<1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+  "ignore::DeprecationWarning:passlib.*",
+]

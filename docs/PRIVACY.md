@@ -1,0 +1,89 @@
+# Genesis v0.9.0 — Privacy and data handling
+
+This document describes what GCG Genesis stores and sends. It is a technical
+description, not a legal opinion or a compliance certification.
+
+## What Genesis collects and stores
+
+| Data | Where | Why |
+| --- | --- | --- |
+| Account name, email, Argon2id password hash, role | Database `users` | Authentication |
+| Email verification/login timestamps, session metadata (IP, user agent, last seen) | Database `users`, `user_sessions` | Security and session management |
+| SHA-256 hashes of session, CSRF, reset, verification, and agent tokens | Database | Revocation and one-time use without storing raw secrets |
+| Projects, models, architecture versions, tokenizer versions, dataset metadata and source files | Database + `GENESIS_ARTIFACT_ROOT` | Platform workspaces |
+| Pipeline artifacts, training jobs, metrics, errors, checkpoints | Database + artifact store | Reproducible training |
+| Workers, enrollment metadata, hardware capabilities, GPU telemetry timestamps | Database | Scheduling and monitoring |
+| Compute environments and GPU snapshots reported by agents | Database | GPU Watcher |
+| Import records, provenance, compatibility reports | Database | Traceability |
+| Audit events (auth and admin actions) | Database | Security review |
+| Tutorial progress (completed lessons) | Database | Learning workflow |
+
+Secrets (raw passwords, raw tokens, SMTP password) are not stored in plain text in the
+database. SMTP credentials are configuration in the environment file, not in the database.
+
+## Where data is stored and who can access it
+
+- Database and artifact root are on the Genesis server or mounted storage you control.
+- Every project, model, dataset, tokenizer, job, checkpoint, worker, compute environment,
+  and import is scoped to the owning account. Another account receives **404**.
+- The first account is the workspace owner. Later accounts are `member` accounts with
+  isolated data. The schema has a `role` field as a basis for future organizations/roles.
+- Operators with server/database/artifact access can read all stored data. Protect the
+  server, environment file, database, backups, and artifact storage accordingly.
+
+## What is sent to external services
+
+Genesis itself does not send analytics or data to GCG.
+
+- **Google Colab agent (official, user-initiated):** the notebook you run sends only
+  agent version, runtime status, workload declaration, GPU name, memory total/used, and
+  GPU utilization to the Genesis URL you configure. It does not send datasets, prompts,
+  checkpoints, files, Google credentials, or cookies to Genesis. Genesis sends the
+  one-time pairing request and receives heartbeats. The current agent is monitoring-only
+  and does not receive training jobs or datasets.
+- **Workers:** a worker exchanges heartbeats, capabilities, job state, and checkpoint
+  metadata with the API, and uses the configured database/artifact storage. Jobs run
+  where the worker runs; dataset and checkpoint bytes are read from shared storage, not
+  uploaded to a third party.
+- **SMTP provider:** your configured mail server receives the recipient email, subject,
+  and recovery/verification link body. Nothing else is sent by Genesis.
+- **Reverse proxy / hosting provider:** normal network metadata (IP, TLS) is processed by
+  your chosen provider.
+
+## Datasets, checkpoints, logs, and exports
+
+- Original uploaded dataset files are kept as content-addressed artifacts and are never
+  modified by the pipeline. Pipeline artifacts are immutable JSONL files.
+- Checkpoints are verified archives with SHA-256 checksums. They are stored in the
+  artifact store until deleted or removed by retention policies (pinning protects them).
+- Exports (`GET /api/v1/auth/account/export`) are owner-scoped JSON generated on request.
+  They exclude password hashes, token hashes, CSRF secrets, and artifact file bytes.
+- Application logs contain error codes and job metadata; they do not log passwords,
+  session cookies, raw tokens, or SMTP passwords.
+
+## Retention and deletion
+
+- Data remains until the owner deletes resources, deletes the account, or the operator
+  removes backups and server data.
+- Account deletion requires the current password and explicit confirmation. It deletes
+  the account, sessions, projects, models, datasets, tokenizers, pipeline runs, jobs,
+  checkpoints, experiments, evaluations, compute environments, workers, imports, and
+  unreferenced artifact files. If the owner is deleted, the oldest remaining account is
+  promoted to owner.
+- Deleting a checkpoint removes its archive unless it is pinned or in use by an active
+  resumed job.
+- Backups are created only when the operator runs the backup tool. Retention of backups
+  is entirely the operator's policy. Backups are not encrypted by Genesis.
+
+## How to delete or export your data
+
+1. Settings → Data and account → **Download my data** (owner-scoped JSON export).
+2. To delete: Settings → Data and account → **Delete account**, enter your password and
+   confirm. Deletion signs out all sessions immediately.
+3. Operators should delete backups separately according to their policy.
+
+## What is not claimed
+
+Genesis does not claim GDPR, HIPAA, SOC 2, or other legal compliance or certification.
+Use it with real personal or sensitive data only after your own assessment, access
+controls, HTTPS, backups, and retention policy are in place.

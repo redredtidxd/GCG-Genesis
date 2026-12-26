@@ -1,0 +1,68 @@
+{
+  "name": "gcg-genesis-desktop",
+  "productName": "Genesis",
+  "version": "0.9.0",
+  "description": "GCG Genesis desktop client (remote server + local hardware agent)",
+  "main": "main.js",
+  "author": "GCG",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.js && node --check preload.js && node --check renderer/app.js",
+    "icon": "node scripts/make-icon.mjs",
+    "build:win": "npm run icon && electron-builder --win nsis portable --x64",
+    "build:dir": "npm run icon && electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "28.3.3",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.gcg.genesis.desktop",
+    "productName": "Genesis",
+    "copyright": "GCG Genesis v0.9.0",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../agent/gpu_watcher_agent.py",
+        "to": "agent/gpu_watcher_agent.py"
+      },
+      {
+        "from": "../agent/colab_genesis_agent.ipynb",
+        "to": "agent/colab_genesis_agent.ipynb"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "artifactName": "Genesis-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Genesis",
+      "deleteAppDataOnUninstall": true,
+      "artifactName": "Genesis-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Genesis-${version}-portable.${ext}"
+    }
+  }
+}

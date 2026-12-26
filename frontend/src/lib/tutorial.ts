@@ -1,0 +1,1376 @@
+export type TutorialCategoryId =
+  | 'getting-started'
+  | 'model-development'
+  | 'datasets'
+  | 'training'
+  | 'compute'
+  | 'experiments-checkpoints';
+
+export type TutorialDifficulty = 'beginner' | 'intermediate' | 'advanced';
+
+export type TutorialRequirement =
+  | 'project'
+  | 'model'
+  | 'model_version'
+  | 'dataset'
+  | 'dataset_version'
+  | 'dataset_split';
+
+export interface TutorialSection {
+  heading: string;
+  body?: string[];
+  steps?: string[];
+  note?: string;
+}
+
+export interface TutorialLesson {
+  id: string;
+  category: TutorialCategoryId;
+  title: string;
+  summary: string;
+  difficulty: TutorialDifficulty;
+  status: 'available' | 'planned';
+  phase?: number;
+  requirement?: TutorialRequirement;
+  appPath?: string;
+  appLabel?: string;
+  keywords: string[];
+  sections: TutorialSection[];
+}
+
+export interface TutorialCategory {
+  id: TutorialCategoryId;
+  label: string;
+  description: string;
+}
+
+export interface LearningPathStep {
+  step: number;
+  title: string;
+  description: string;
+  lessonId: string;
+  appPath?: string;
+  requirement?: TutorialRequirement;
+  plannedPhase?: number;
+}
+
+export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
+  {
+    id: 'getting-started',
+    label: 'Getting Started',
+    description: 'The workspace, projects, navigation, and account settings.',
+  },
+  {
+    id: 'model-development',
+    label: 'Model Development',
+    description: 'Models, identifiers, architectures, versions, and series.',
+  },
+  {
+    id: 'datasets',
+    label: 'Datasets',
+    description: 'Imports, samples, diagnostics, splits, and tokenizer basics.',
+  },
+  {
+    id: 'training',
+    label: 'Training',
+    description: 'Planned Phase 3 lessons for real training runs.',
+  },
+  {
+    id: 'compute',
+    label: 'Compute',
+    description: 'GPU connections, GPU Watcher monitoring, and permissions.',
+  },
+  {
+    id: 'experiments-checkpoints',
+    label: 'Experiments & Checkpoints',
+    description: 'Planned lessons for runs, comparisons, and recovery.',
+  },
+];
+
+export const DIFFICULTY_LABELS: Record<TutorialDifficulty, string> = {
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced',
+};
+
+export const REQUIREMENT_LABELS: Record<TutorialRequirement, string> = {
+  project: 'Create at least one project.',
+  model: 'Register at least one model.',
+  model_version: 'Add at least one model version.',
+  dataset: 'Create at least one dataset.',
+  dataset_version: 'Import at least one dataset version.',
+  dataset_split: 'Create at least one dataset split.',
+};
+
+export const REQUIREMENT_SHORT_LABELS: Record<TutorialRequirement, string> = {
+  project: 'Needs a project',
+  model: 'Needs a model',
+  model_version: 'Needs a model version',
+  dataset: 'Needs a dataset',
+  dataset_version: 'Needs a dataset version',
+  dataset_split: 'Needs a dataset split',
+};
+
+const CATEGORY_ORDER: TutorialCategoryId[] = [
+  'getting-started',
+  'model-development',
+  'datasets',
+  'training',
+  'compute',
+  'experiments-checkpoints',
+];
+
+const PLANNED_TRAINING = 3;
+const PLANNED_EXPERIMENTS = 5;
+
+export const TUTORIAL_LESSONS: TutorialLesson[] = [
+  // -------------------------------------------------------------------------
+  // Getting Started
+  // -------------------------------------------------------------------------
+  {
+    id: 'what-is-gcg-genesis',
+    category: 'getting-started',
+    title: 'What is GCG Genesis?',
+    summary: 'The purpose of Genesis and the difference between this build and the planned platform.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/',
+    appLabel: 'Open overview',
+    keywords: ['introduction', 'overview', 'platform', 'gcg', 'studio', 'redai-hq', 'outnode'],
+    sections: [
+      {
+        heading: 'One workspace for AI development',
+        body: [
+          'GCG Genesis is the internal AI development and training studio of The GCG Company. It gives teams one place to define models, manage datasets, and run training on connected compute.',
+          'Projects from RedAI-HQ, Outnode AI, and future studios share one platform, but each project keeps its own models, datasets, and history.',
+        ],
+      },
+      {
+        heading: 'What works in this build',
+        steps: [
+          'Create and manage projects in the workspace.',
+          'Register models and immutable architecture versions in Model Studio.',
+          'Import datasets, inspect real samples, find duplicates, and create reproducible splits.',
+          'Review artifact storage, limits, and audit events in Settings.',
+          'Learn the platform with this Tutorial section.',
+        ],
+        note: 'Training, tokenization, experiments, and checkpoints are planned. GPU Watcher can monitor authorized compute environments, but it never starts workloads or shows simulated metrics.',
+      },
+      {
+        heading: 'What Genesis will not do',
+        body: [
+          'Genesis never invents metrics, token counts, or completed runs. Data that no backend process produced is shown as unavailable.',
+          'Every number in the interface comes from the API and from stored rows, files, or configuration.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-the-workspace',
+    category: 'getting-started',
+    title: 'Understanding the workspace',
+    summary: 'How the owner account, projects, storage, and the GCG structure fit together.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/',
+    appLabel: 'Open overview',
+    keywords: ['workspace', 'owner', 'scope', 'hierarchy', 'storage', 'artifact'],
+    sections: [
+      {
+        heading: 'One owner, many projects',
+        body: [
+          'This build has one workspace owner account. Everything you create belongs to that workspace and is grouped by project.',
+          'There is no public sign-up after the owner account is created. The owner signs in with email and password.',
+        ],
+      },
+      {
+        heading: 'The GCG structure',
+        body: [
+          'The target structure is THE GCG COMPANY, then GCG GENESIS as the common platform, then studios and projects such as RedAI-HQ, Outnode AI, and internal research.',
+          'That hierarchy is conceptual today. Genesis does not yet enforce studio permissions or multiple members. Each project already isolates its models and datasets.',
+        ],
+      },
+      {
+        heading: 'Where data lives',
+        steps: [
+          'Metadata such as projects, models, versions, datasets, and audit events is stored in the database.',
+          'Imported dataset source files are stored unchanged in the artifact store, addressed by their SHA-256 hash.',
+          'The Settings page shows how much artifact storage is used and which limits apply.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'creating-your-first-project',
+    category: 'getting-started',
+    title: 'Creating the first project',
+    summary: 'Create a project and understand the identifier, objective, and archive rules.',
+    difficulty: 'beginner',
+    status: 'available',
+    requirement: 'project',
+    appPath: '/projects',
+    appLabel: 'Open projects',
+    keywords: ['project', 'create', 'identifier', 'objective', 'archive', 'delete'],
+    sections: [
+      {
+        heading: 'A project is the container',
+        body: [
+          'Models, datasets, and future training runs belong to a project. Create the project first, then work inside its pipeline.',
+          'A project records a name, an identifier, a description, and an objective: pretraining, fine tuning, continued pretraining, or experimental.',
+        ],
+      },
+      {
+        heading: 'Create it',
+        steps: [
+          'Open Projects from the sidebar.',
+          'Select New project.',
+          'Enter a name such as "uNexus v0.1" and a unique lowercase identifier such as "unexus-v01".',
+          'Choose the objective that matches the work.',
+          'Save. The project opens with links to Model Studio and Dataset Manager.',
+        ],
+      },
+      {
+        heading: 'Archive before delete',
+        body: [
+          'Archiving keeps a project and its contents visible but marks it inactive. Restore it at any time.',
+          'Deleting a project is permanent. It also removes its models, datasets, and jobs. The interface asks you to type the project identifier to confirm.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-the-navigation',
+    category: 'getting-started',
+    title: 'Understanding the navigation',
+    summary: 'What each sidebar group contains and what the phase badges mean.',
+    difficulty: 'beginner',
+    status: 'available',
+    keywords: ['navigation', 'sidebar', 'badges', 'breadcrumb', 'phase', 'core api'],
+    sections: [
+      {
+        heading: 'Sidebar groups',
+        steps: [
+          'Workspace: Overview and Projects show the current state of the platform.',
+          'Develop: Model Studio and Dataset Manager are enabled today. Training Center is planned for a later Phase 3 milestone.',
+          'Operate: GPU Watcher and Notifications are enabled today. Experiments and Checkpoints are planned for later phases.',
+          'Learn: Tutorial opens this learning center.',
+        ],
+      },
+      {
+        heading: 'Phase badges',
+        body: [
+          'Small labels such as P3, P4, and P5 mark modules that are not enabled. Their pages describe planned capabilities and do not run work.',
+          'The Core API indicator at the bottom of the sidebar shows whether the browser can reach the Genesis API. The footer shows the current build phase and version.',
+        ],
+      },
+      {
+        heading: 'Breadcrumbs and account menu',
+        body: [
+          'The top bar shows where you are and helps you move back to parent sections. The account menu opens Settings and Sign out.',
+          'On small screens the sidebar becomes a drawer opened from the top bar.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'account-and-workspace-settings',
+    category: 'getting-started',
+    title: 'Configuring account and workspace settings',
+    summary: 'Update your profile and password, and review storage, limits, and audit history.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/settings',
+    appLabel: 'Open settings',
+    keywords: ['settings', 'profile', 'password', 'resources', 'audit', 'limits', 'email'],
+    sections: [
+      {
+        heading: 'Profile and password',
+        steps: [
+          'Open Settings from the account menu.',
+          'Change the display name and select Save changes.',
+          'To change the password, enter the current password and a new one of at least 12 characters.',
+          'Changing the password signs out every other session. This session stays active.',
+        ],
+        note: 'The sign-in email cannot be changed in this build. There is no email password reset yet.',
+      },
+      {
+        heading: 'Resources and audit log',
+        body: [
+          'Resources shows artifact storage use against the instance limit, the number of stored artifacts, workspace counts, and the enforced upload and dataset limits.',
+          'Audit log lists resource changes newest first, with actor, action, summary, and time. Events stay after a resource is deleted.',
+        ],
+      },
+    ],
+  },
+
+  // -------------------------------------------------------------------------
+  // Model Development
+  // -------------------------------------------------------------------------
+  {
+    id: 'what-is-a-model',
+    category: 'model-development',
+    title: 'What is a model?',
+    summary: 'The difference between a model family, an architecture version, and trained weights.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['model', 'registry', 'version', 'weights', 'parameters', 'family'],
+    sections: [
+      {
+        heading: 'Model, version, and weights',
+        body: [
+          'In Genesis, a model is a named family in the Model Registry, such as uNexus v0.1. It belongs to one project and has a series, identifier, status, and description.',
+          'A model version is an immutable architecture configuration: layers, hidden size, attention, context length, tokenizer metadata, and parameter count.',
+          'Trained weights are not created by Model Studio. Parameter counts are computed estimates from the stored configuration, not a trained model.',
+        ],
+      },
+      {
+        heading: 'Why versions are immutable',
+        body: [
+          'A version is never edited. To change an architecture, register a new version such as v0.2. Older versions stay available for exports and future training runs.',
+          'The version list in Model Studio shows every version with its parameter count and creation time.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-model-identifiers',
+    category: 'model-development',
+    title: 'Understanding model identifiers',
+    summary: 'How model identifiers and version strings are validated and used.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['identifier', 'slug', 'version', 'name', 'validation', 'unique'],
+    sections: [
+      {
+        heading: 'Name and identifier',
+        body: [
+          'The display name is free text up to 80 characters. The identifier is a short lowercase slug, for example "unexus-v01". It must be unique inside the project and is permanent.',
+          'Genesis uses the identifier in URLs, exports, and file names so that two models with similar names stay distinguishable.',
+        ],
+      },
+      {
+        heading: 'Version strings',
+        body: [
+          'A version starts with a letter or digit and may contain letters, digits, dots, underscores, and hyphens, up to 24 characters. Examples are "v0.1", "v0.2" and "v1.0.0".',
+          'The version must be unique inside the model. Model Studio suggests the next version based on the newest one.',
+        ],
+      },
+      {
+        heading: 'Dataset identifiers work the same way',
+        body: [
+          'Dataset collections also have a name and a lowercase identifier, unique within their project. Version strings follow the same pattern and are immutable.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'creating-a-model-in-model-studio',
+    category: 'model-development',
+    title: 'Creating a model in Model Studio',
+    summary: 'Register a model family in a project, step by step.',
+    difficulty: 'beginner',
+    status: 'available',
+    requirement: 'model',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['create', 'model studio', 'register', 'series', 'new model', 'import'],
+    sections: [
+      {
+        heading: 'Before you start',
+        body: [
+          'Every model belongs to a project. If the workspace has no project yet, create one first from Projects.',
+        ],
+      },
+      {
+        heading: 'Register the model',
+        steps: [
+          'Open Model Studio from the sidebar.',
+          'Select New model.',
+          'Choose the project, a name, a unique identifier, a series, and an optional description.',
+          'Save. Genesis registers the model and opens its detail page.',
+          'Select New version to define the first architecture configuration.',
+        ],
+        note: 'Import config accepts an exported genesis.model.v1 JSON file and creates a new model with its version in one step.',
+      },
+    ],
+  },
+  {
+    id: 'understanding-model-architectures',
+    category: 'model-development',
+    title: 'Understanding model architectures',
+    summary: 'What each transformer configuration field means and which values Genesis accepts.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['architecture', 'transformer', 'attention', 'rope', 'swiglu', 'rmsnorm', 'gqa', 'parameters'],
+    sections: [
+      {
+        heading: 'Scope of this build',
+        body: [
+          'Genesis validates decoder-only Transformer configurations. Unknown fields and other architecture families are rejected with a message naming the field.',
+          'The configuration is strict: Genesis never silently changes a value you submitted.',
+        ],
+      },
+      {
+        heading: 'Core dimensions',
+        steps: [
+          'Hidden size is the width of the model. Attention heads must divide it evenly.',
+          'Number of layers is the depth of the Transformer stack.',
+          'KV heads allow grouped-query attention. Leave empty to use the same number as attention heads.',
+          'Feed-forward size is the inner width of the feed-forward block.',
+          'Context length is the maximum token window. Vocabulary size is the number of tokens the model embeds.',
+        ],
+      },
+      {
+        heading: 'Design choices',
+        steps: [
+          'Positional encoding: RoPE (rotary) or learned absolute positions.',
+          'Normalization: RMSNorm or LayerNorm.',
+          'Activation: SwiGLU (three feed-forward matrices) or GELU (two matrices).',
+          'Tied embeddings share the input embedding and output head. Untied embeddings add a separate output head.',
+          'Bias adds bias terms to attention and feed-forward projections. Dropout is between 0 and 0.5.',
+        ],
+      },
+      {
+        heading: 'Parameter count',
+        body: [
+          'Model Studio computes the parameter count directly from these fields and shows a breakdown by embeddings, attention, feed-forward, normalization, and output head.',
+          'This is an architecture estimate. It does not create weights.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'creating-and-managing-model-versions',
+    category: 'model-development',
+    title: 'Creating and managing model versions',
+    summary: 'Add immutable versions, read the parameter breakdown, export configs, and archive models.',
+    difficulty: 'intermediate',
+    status: 'available',
+    requirement: 'model_version',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['version', 'immutable', 'export', 'import', 'archive', 'parameter count'],
+    sections: [
+      {
+        heading: 'Add a version',
+        steps: [
+          'Open a model in Model Studio.',
+          'Select New version. The form suggests the next version string and starts from the default architecture.',
+          'Set each architecture field and the tokenizer metadata: kind and vocabulary size.',
+          'Save. Genesis validates the configuration, stores it unchanged, and computes the parameter count.',
+        ],
+      },
+      {
+        heading: 'Export and import',
+        body: [
+          'Export JSON downloads a genesis.model.v1 file containing the model identity, series, version, and configuration. Parameter counts are recomputed on import and never trusted from a file.',
+          'Import config in Model Studio creates a new model and its first version from an exported file.',
+        ],
+      },
+      {
+        heading: 'Archive and delete',
+        body: [
+          'Archiving a model keeps its versions readable and blocks new versions. Restore it to continue.',
+          'Deleting a model is permanent. The interface asks you to type the model identifier to confirm.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-model-series',
+    category: 'model-development',
+    title: 'Understanding U-Series, D-Series and N-Series',
+    summary: 'The three GCG model series and what each name means.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['u-series', 'd-series', 'n-series', 'series', 'nexus', 'derived', 'custom'],
+    sections: [
+      {
+        heading: 'The series definitions',
+        steps: [
+          'U-Series: original models developed from scratch.',
+          'D-Series: models derived from existing models and adapted for GCG.',
+          'N-Series: Nexus supermodels that combine or orchestrate multiple existing models.',
+          'Custom: any model that does not fit the three GCG series.',
+        ],
+      },
+      {
+        heading: 'What the series does today',
+        body: [
+          'The series is a label stored with the model and shown in the registry. It helps organize work and filter the Model Studio list.',
+          'Genesis does not change training behavior based on the series. Future training and composition features will read the series as metadata, not as a hidden switch.',
+        ],
+      },
+    ],
+  },
+
+  // -------------------------------------------------------------------------
+  // Datasets
+  // -------------------------------------------------------------------------
+  {
+    id: 'importing-datasets',
+    category: 'datasets',
+    title: 'Importing TXT, JSONL and CSV',
+    summary: 'Create a dataset collection and import a supported file as an immutable version.',
+    difficulty: 'beginner',
+    status: 'available',
+    requirement: 'dataset_version',
+    appPath: '/datasets',
+    appLabel: 'Open Dataset Manager',
+    keywords: ['import', 'txt', 'jsonl', 'csv', 'json', 'utf-8', 'upload', 'limits'],
+    sections: [
+      {
+        heading: 'Supported files',
+        body: [
+          'Genesis imports .txt, .jsonl or .ndjson, .csv, and .json files. Files must be UTF-8; UTF-8 with a byte order mark is also accepted.',
+          'Defaults: 25 MB per upload, 50,000 records per version, 100,000 characters per record, and 500 MB of total artifact storage.',
+        ],
+      },
+      {
+        heading: 'Import a version',
+        steps: [
+          'Open Dataset Manager and select New dataset to create the collection inside a project.',
+          'Open the dataset and select Import version.',
+          'Choose the file, give it a version such as v0.1, and add notes if useful.',
+          'For CSV or JSON files, set the text field that contains the record text when needed.',
+          'Import. Genesis stores the source file unchanged and reports real parsing statistics.',
+        ],
+        note: 'The source file is addressed by its SHA-256 hash. Importing the same content again does not store a second copy.',
+      },
+      {
+        heading: 'What happens to bad rows',
+        body: [
+          'Blank values are counted as empty and not stored. Rows that cannot be parsed are counted as malformed with example line numbers and reasons.',
+          'A file with no valid records is rejected and does not create a version.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-dataset-samples',
+    category: 'datasets',
+    title: 'Understanding dataset samples',
+    summary: 'How versions, records, line numbers, splits, and the Samples table relate.',
+    difficulty: 'beginner',
+    status: 'available',
+    requirement: 'dataset_version',
+    appPath: '/datasets',
+    appLabel: 'Open Dataset Manager',
+    keywords: ['samples', 'records', 'inspect', 'search', 'line numbers', 'dataset version'],
+    sections: [
+      {
+        heading: 'Versions and records',
+        body: [
+          'A dataset collection groups immutable versions. Each version keeps its own statistics, issues, records, and optional split.',
+          'Records are the text units Genesis parsed from the source file. record_index counts stored records from zero; line_no points to the line in the source file.',
+        ],
+      },
+      {
+        heading: 'Inspect samples',
+        steps: [
+          'Open a dataset and choose a version in the version list.',
+          'Open the Samples panel to read parsed records.',
+          'Use the search box to find text, and the filters to show one split or only duplicates.',
+          'Check that the sample text matches your source before you create a split or plan a training run.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'duplicates-and-malformed-records',
+    category: 'datasets',
+    title: 'Detecting duplicates and malformed records',
+    summary: 'How Genesis counts duplicates and parse errors, and what it does with them.',
+    difficulty: 'intermediate',
+    status: 'available',
+    requirement: 'dataset_version',
+    appPath: '/datasets',
+    appLabel: 'Open Dataset Manager',
+    keywords: ['duplicates', 'malformed', 'issues', 'empty', 'diagnostics', 'quality'],
+    sections: [
+      {
+        heading: 'Duplicates',
+        body: [
+          'A record is a duplicate when its text matches an earlier record after collapsing repeated whitespace. The comparison is case-sensitive.',
+          'Duplicates are kept in the version and flagged so you can inspect them. They are excluded from train, validation, and test splits.',
+        ],
+      },
+      {
+        heading: 'Malformed and empty rows',
+        body: [
+          'Rows that cannot be parsed are counted as malformed and are not stored. A JSONL line with broken JSON is one example.',
+          'Import diagnostics keep up to 20 issue examples with the line number and reason. Empty values are counted separately and not stored.',
+        ],
+      },
+      {
+        heading: 'Review the report',
+        steps: [
+          'Open the dataset version overview and read record count, unique records, duplicates, empty rows, and malformed rows.',
+          'Open the issues list to see example lines.',
+          'Fix the source file and import a new version. Existing versions never change.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'train-validation-test-splits',
+    category: 'datasets',
+    title: 'Training, validation and test splits',
+    summary: 'Create a reproducible split, read its manifest, and understand why duplicates are excluded.',
+    difficulty: 'intermediate',
+    status: 'available',
+    requirement: 'dataset_split',
+    appPath: '/datasets',
+    appLabel: 'Open Dataset Manager',
+    keywords: ['split', 'train', 'validation', 'test', 'seed', 'reproducible', 'manifest'],
+    sections: [
+      {
+        heading: 'What the split does',
+        body: [
+          'A split assigns every unique record to train, validation, or test using the algorithm sha256-bucket-v1. The same file, seed, and ratios always produce the same assignment.',
+          'Duplicates get no split. Only unique records are distributed.',
+        ],
+      },
+      {
+        heading: 'Create a split',
+        steps: [
+          'Open a dataset version.',
+          'In the split panel, set the seed and the train, validation, and test percentages. They must add up to 100.',
+          'Select Create split. Genesis stores counts and a manifest with the algorithm, seed, ratios, and source hash.',
+          'Browse the Samples panel with a split filter to confirm the result.',
+        ],
+        note: 'Saving a new split replaces the previous split for that version. Archived datasets reject split changes.',
+      },
+    ],
+  },
+  {
+    id: 'tokenizers-and-token-counts',
+    category: 'datasets',
+    title: 'Understanding tokenizers and token counts',
+    summary: 'What a tokenizer is, how Genesis trains, imports, versions, and inspects real tokenizers, and where token counts come from.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/tokenizers',
+    appLabel: 'Open Tokenizers',
+    keywords: ['tokenizer', 'tokens', 'vocabulary', 'bpe', 'wordpiece', 'unigram', 'token count', 'import', 'unexus'],
+    sections: [
+      {
+        heading: 'What a tokenizer does',
+        body: [
+          'A tokenizer converts text into token ids and back. A BPE tokenizer learns frequent subword pieces and keeps a vocabulary. The vocabulary size must fit the embedding table of the model.',
+        ],
+      },
+      {
+        heading: 'Train, import, and inspect',
+        body: [
+          'Tokenizers in Genesis are immutable versions inside a project. Train BPE, WordPiece, or Unigram tokenizers on a real dataset version, or import a compatible Hugging Face tokenizer.json. Imported files are validated, stored byte-for-byte unchanged, and recorded with their source SHA-256 checksum.',
+          'Each version stores its algorithm, requested and actual vocabulary size, special tokens, normalization, pre-tokenization, decoder, provenance, and artifact checksum. The text inspection tool encodes and decodes a sample with the actual stored artifact.',
+          'Training and imports run as queued background jobs. uNexus v0.1 has a dedicated compatibility path. Its original files are not in this repository, so real compatibility stays unverified until an authorized read-only source is configured.',
+        ],
+      },
+      {
+        heading: 'Real token counts and model links',
+        body: [
+          'Dataset Manager can count tokens for an immutable dataset version with multiple ready tokenizer versions. Counts come only from encoding the stored records with the actual artifact; nothing is estimated from characters or words. The same dataset and tokenizer pair cannot be processed twice unless you explicitly request a new run.',
+          'Model Studio versions can link a ready tokenizer version only when the algorithm and actual vocabulary size match the declared settings. Changing a linked tokenizer requires confirmation because existing weights may become incompatible.',
+        ],
+      },
+    ],
+  },
+
+  // -------------------------------------------------------------------------
+  // Training (planned)
+  // -------------------------------------------------------------------------
+  {
+    id: 'pretraining-from-scratch',
+    category: 'training',
+    title: 'Pretraining from scratch',
+    summary: 'What pretraining is and how Genesis will run it in Phase 3.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/training',
+    appLabel: 'View Training Center',
+    keywords: ['pretraining', 'from scratch', 'training', 'phase 3', 'planned'],
+    sections: [
+      {
+        heading: 'What pretraining is',
+        body: [
+          'Pretraining trains a new model from random weights on a large text corpus. The model learns to predict the next token across the whole dataset.',
+          'It needs the most data and compute of all training types. Progress is measured by training loss, validation loss, and perplexity.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Not available in this build. The Training Center page is planned for Phase 3 and does not start jobs or show fake progress.',
+          'The planned flow is: select a model version and a dataset split, prepare a training configuration, connect compute, and start a queued job that a worker executes.',
+        ],
+        note: 'uNexus v0.1 has its own pretraining setup outside Genesis today. Its configuration and checkpoints will be imported when the Phase 3 import process exists.',
+      },
+    ],
+  },
+  {
+    id: 'continued-pretraining',
+    category: 'training',
+    title: 'Continued pretraining',
+    summary: 'Continue training an existing model on a new corpus. Planned for Phase 3.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/training',
+    appLabel: 'View Training Center',
+    keywords: ['continued pretraining', 'resume', 'adaptation', 'phase 3', 'planned'],
+    sections: [
+      {
+        heading: 'What it is',
+        body: [
+          'Continued pretraining starts from existing weights, not random initialization, and trains further on a new corpus. A lower learning rate is common to avoid destroying earlier knowledge.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Planned for Phase 3. It depends on checkpoint import and an engine-compatible model definition.',
+          'Nothing in this build loads weights or continues training.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'supervised-fine-tuning',
+    category: 'training',
+    title: 'Supervised fine-tuning',
+    summary: 'Train a model on input and target examples. Planned for Phase 3.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/training',
+    appLabel: 'View Training Center',
+    keywords: ['fine-tuning', 'sft', 'supervised', 'instructions', 'phase 3', 'planned'],
+    sections: [
+      {
+        heading: 'What it is',
+        body: [
+          'Supervised fine-tuning teaches a pretrained model to follow instructions or produce task outputs from paired examples. The loss is usually computed only on the target part of each example.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Planned for Phase 3. The dataset pipeline will need a documented format for prompt and response pairs before this lesson can become a real guide.',
+          'No fine-tuning job can start in this build.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'training-configurations',
+    category: 'training',
+    title: 'Training configurations',
+    summary: 'The settings a training run will need and how Genesis will validate them.',
+    difficulty: 'beginner',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/training',
+    appLabel: 'View Training Center',
+    keywords: ['configuration', 'hyperparameters', 'batch size', 'learning rate', 'steps', 'phase 3'],
+    sections: [
+      {
+        heading: 'Planned configuration fields',
+        steps: [
+          'References: model version, dataset version and split, and tokenizer.',
+          'Batching: batch size, gradient accumulation, and sequence length.',
+          'Optimization: optimizer, peak and minimum learning rate, warmup, schedule, and gradient clipping.',
+          'Run control: maximum steps, evaluation interval, checkpoint interval, random seed, and maximum runtime.',
+          'Precision: FP32, FP16, or BF16, only where the device supports it.',
+        ],
+      },
+      {
+        heading: 'Validation rules',
+        body: [
+          'Invalid values are rejected with the field name and reason. Warmup cannot exceed total steps, minimum learning rate cannot exceed the peak rate, and batch settings must fit device memory when the provider reports it.',
+          'Genesis will not silently change configuration values.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Not available yet. This list describes the Phase 3 plan, not a working form.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'loss-validation-perplexity',
+    category: 'training',
+    title: 'Loss, validation loss and perplexity',
+    summary: 'What these metrics mean and where real values will come from.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/training',
+    appLabel: 'View Training Center',
+    keywords: ['loss', 'validation loss', 'perplexity', 'throughput', 'metrics', 'phase 3'],
+    sections: [
+      {
+        heading: 'The metrics',
+        steps: [
+          'Training loss is the model error on the batches used to update weights.',
+          'Validation loss is measured on held-out validation data without weight updates. It shows whether the model generalizes or overfits.',
+          'Perplexity is the exponential of the average negative log-likelihood loss. It applies to token prediction and is reported only when the loss is measured per token.',
+          'Tokens processed counts tokens the engine actually consumed. Throughput is tokens per second observed by the worker.',
+        ],
+      },
+      {
+        heading: 'Where values will come from',
+        body: [
+          'In Phase 3, values will come only from events written by the real training worker. A metric the provider cannot report will show Unavailable with a reason, never zero or a guess.',
+          'Experiment history will keep every evaluation step with its configuration so a result can be reproduced.',
+        ],
+        note: 'This build has no metrics to show. The Learning Path step for monitoring training stays locked until the engine exists.',
+      },
+    ],
+  },
+  {
+    id: 'checkpoints-and-training-recovery',
+    category: 'training',
+    title: 'Checkpoints and training recovery',
+    summary: 'What a full checkpoint contains and how recovery will work in Phase 3.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/checkpoints',
+    appLabel: 'View Checkpoints plan',
+    keywords: ['checkpoint', 'recovery', 'optimizer state', 'rng state', 'resume', 'phase 3'],
+    sections: [
+      {
+        heading: 'What a full checkpoint contains',
+        steps: [
+          'Model weights.',
+          'Optimizer and learning rate scheduler state.',
+          'Random number generator states for Python, NumPy, CPU, and CUDA.',
+          'Training metadata: step, tokens seen, best metric, configuration hash, and data position.',
+        ],
+      },
+      {
+        heading: 'Rules Genesis will enforce',
+        body: [
+          'Checkpoints are written to a temporary location, hashed, and renamed only when complete. An existing checkpoint is never overwritten without explicit confirmation.',
+          'latest and best are labels or pointers. The best checkpoint can be older than the latest one.',
+          'Recovery loads a verified checkpoint and continues from its step. Weights-only checkpoints without optimizer and RNG state cannot resume exact training.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Planned for Phase 3. This build does not create, inspect, or load checkpoints.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-gpu-requirements',
+    category: 'training',
+    title: 'Understanding GPU requirements',
+    summary: 'What controls memory use during training and why some runs need a larger GPU.',
+    difficulty: 'beginner',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/compute',
+    appLabel: 'Open GPU Watcher',
+    keywords: ['gpu', 'vram', 'memory', 'precision', 'batch size', 'requirements'],
+    sections: [
+      {
+        heading: 'What consumes GPU memory',
+        steps: [
+          'Model parameters and gradients.',
+          'Optimizer state, which can be several times the size of the weights.',
+          'Activations, which grow with batch size, sequence length, and context size.',
+          'Temporary buffers for attention and mixed precision.',
+        ],
+      },
+      {
+        heading: 'Ways to fit a run',
+        body: [
+          'Gradient accumulation keeps the effective batch size while using smaller micro-batches. Smaller sequence length or a smaller model also reduces memory.',
+          'FP16 and BF16 use less memory than FP32 but need supported hardware. Genesis will check device capabilities before using them.',
+        ],
+        note: 'Genesis does not detect your GPU in this build and makes no memory estimate for a specific device.',
+      },
+    ],
+  },
+
+  // -------------------------------------------------------------------------
+  // Compute (GPU Watcher)
+  // -------------------------------------------------------------------------
+  {
+    id: 'local-gpu',
+    category: 'compute',
+    title: 'Local GPU',
+    summary: 'How the official GPU Watcher agent connects a local GPU to Genesis for monitoring.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/compute',
+    appLabel: 'Open GPU Watcher',
+    keywords: ['local', 'gpu', 'workstation', 'agent', 'nvidia-smi', 'heartbeat'],
+    sections: [
+      {
+        heading: 'The official agent connects outbound',
+        body: [
+          'The official GPU Watcher agent runs on the machine that owns the GPU, connects outbound to Genesis, and reports GPU hardware, memory, utilization, runtime, and declared workload through heartbeats.',
+          'The browser never receives direct access to the GPU host, and the agent opens no inbound port. It only monitors and never starts training jobs.',
+        ],
+      },
+      {
+        heading: 'Connect a local environment',
+        steps: [
+          'In GPU Watcher, choose Add environment, enter a name, and select Local GPU (official agent).',
+          'Copy the one-time pairing code before it expires (10 minutes by default).',
+          'Run python agent/gpu_watcher_agent.py --api-url <genesis-url> --pairing-code <code> on the GPU machine.',
+          'Genesis shows the environment as Connected only after valid heartbeats arrive and includes fresh GPU metrics.',
+        ],
+      },
+      {
+        heading: 'Requirements and limits',
+        body: [
+          'The agent needs Python 3.9+ and uses the standard library only. nvidia-smi is optional; without it the agent reports zero GPUs.',
+          'Local job execution is not implemented yet. The agent supports monitoring requests only: pair, heartbeat, and disconnect.',
+        ],
+        note: 'A high total utilization or memory use still marks a GPU occupied even when the agent declares an idle workload. If you know an external process uses the GPU, report --workload-kind unknown instead.',
+      },
+    ],
+  },
+  {
+    id: 'google-colab',
+    category: 'compute',
+    title: 'Google Colab',
+    summary: 'How to connect a Colab runtime through the official agent with explicit user initiation and authorization only.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/compute',
+    appLabel: 'Open GPU Watcher',
+    keywords: ['colab', 'google', 'notebook', 'authorization', 'pairing', 'agent', 'heartbeat'],
+    sections: [
+      {
+        heading: 'User-initiated connection',
+        body: [
+          'You open a Colab notebook in your own Google account, run the official Genesis notebook, and authorize the connection with a one-time pairing code. Genesis never automates Google sign-in, inspects private account data, bypasses Colab restrictions, or launches a runtime for you.',
+          'The agent reports only what is exposed inside your authorized Colab execution: GPU name, memory, utilization, runtime status, declared workload, and agent version. It does not read your files or accept remote commands.',
+        ],
+      },
+      {
+        heading: 'Connect Colab step by step',
+        steps: [
+          'In GPU Watcher, choose Add environment, name it, and select Google Colab.',
+          'Copy the one-time pairing code. It is shown once and expires after 10 minutes by default.',
+          'Open agent/colab_genesis_agent.ipynb in Colab and set GENESIS_API_URL to the Genesis URL reachable from Colab (HTTPS in production).',
+          'Run the notebook cells and paste the pairing code when prompted. The notebook runs only the official agent.',
+          'Genesis shows the environment as Connected after the first valid heartbeat, and lists GPUs as Available, Occupied, or Unknown from that report.',
+        ],
+      },
+      {
+        heading: 'What happens when Colab stops',
+        body: [
+          'If the notebook or runtime stops, the agent cannot send heartbeats. After the heartbeat timeout (45 seconds by default), Genesis marks the environment Disconnected, shows runtime and GPUs as Unknown, and never reports them as available.',
+          'To reconnect, create a new pairing code in GPU Watcher and start the agent again in Colab. Reconnecting never starts a training job automatically.',
+        ],
+        note: 'The temporary agent token lives only in memory for the agent process and expires after 60 minutes by default. Monitoring only: job execution in Colab is not implemented in this milestone.',
+      },
+    ],
+  },
+  {
+    id: 'remote-linux-servers',
+    category: 'compute',
+    title: 'Remote Linux servers',
+    summary: 'How a dedicated Linux GPU machine connects through the same official GPU Watcher agent.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/compute',
+    appLabel: 'Open GPU Watcher',
+    keywords: ['remote', 'linux', 'server', 'agent', 'outbound', 'nvidia-smi'],
+    sections: [
+      {
+        heading: 'Same agent, different machine',
+        body: [
+          'A remote Linux server uses the same official agent as a local GPU: python agent/gpu_watcher_agent.py. The agent connects outbound to the Genesis URL you configure and sends heartbeats every 15 seconds by default.',
+          'No inbound firewall port is opened on the GPU host. The agent does not offer a shell and does not accept job commands in this milestone.',
+        ],
+      },
+      {
+        heading: 'Connect a remote server',
+        steps: [
+          'In GPU Watcher, create an environment with provider Remote Linux server and copy the one-time pairing code.',
+          'On the server, run the agent with --api-url and --pairing-code. Use an HTTPS Genesis URL that the server can reach.',
+          'The server needs Python 3.9+, outbound HTTPS access, and nvidia-smi for GPU reporting.',
+          'Genesis lists the environment under GPU Watcher with fresh hardware, runtime, and workload status.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Monitoring is available now through GPU Watcher. Remote job execution, signed job assignments, and artifact uploads are planned for a later milestone.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'gcg-compute-connector',
+    category: 'compute',
+    title: 'GCG Compute Connector',
+    summary: 'The provider-neutral monitoring layer behind GPU Watcher: environments, heartbeats, GPU status, and job eligibility.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/compute',
+    appLabel: 'Open GPU Watcher',
+    keywords: ['connector', 'provider', 'compute', 'watch', 'heartbeat', 'eligibility', 'pairing'],
+    sections: [
+      {
+        heading: 'One protocol for every provider',
+        body: [
+          'The GCG Compute Connector is the boundary between Genesis and compute environments. GPU Watcher currently supports three provider presets: Google Colab, Local GPU, and Remote Linux server. All use the same agent protocol.',
+          'Owners create environments, issue pairing codes, revoke access, and read status, events, and summaries. Agents exchange a one-time code for a temporary bearer token, then send heartbeats and disconnect reports.',
+        ],
+      },
+      {
+        heading: 'What a heartbeat reports',
+        body: [
+          'Each heartbeat includes agent version, runtime status (active or terminated), a declared workload (unknown, idle, genesis_job, or external), and a list of GPUs with name, total and used memory, and utilization.',
+          'Genesis recomputes GPU status from that report and the heartbeat age. A GPU is Available only when the environment is fresh and connected, the runtime is active, the declared workload is idle, utilization is at most 10%, and used memory is at most 10% of total. Missing metrics or an unknown workload produce Unknown. Other reported GPUs are Occupied.',
+        ],
+      },
+      {
+        heading: 'Pending job eligibility',
+        body: [
+          'For queued training jobs, GPU Watcher checks the model architecture and parameter count, required memory against reported GPU memory, dataset and artifact availability, and compute compatibility. It shows which jobs are eligible and why others are not.',
+          'Eligibility is informational only. Genesis never starts a training job automatically; explicit user authorization is required, and job execution controls are not built yet.',
+        ],
+        note: 'Training jobs do not have a creation API or UI in this milestone. The eligibility checks operate on real queued job rows and will be tested end to end once job queueing exists.',
+      },
+    ],
+  },
+  {
+    id: 'connection-states-and-permissions',
+    category: 'compute',
+    title: 'Connection states and execution permissions',
+    summary: 'What GPU Watcher environment states mean, how stale heartbeats are handled, and how tokens limit access.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/compute',
+    appLabel: 'Open GPU Watcher',
+    keywords: ['connection', 'states', 'permissions', 'token', 'revoke', 'disconnect', 'stale', 'heartbeat'],
+    sections: [
+      {
+        heading: 'Environment, runtime, and workload states',
+        steps: [
+          'Pending pairing: the environment exists and has an active one-time code, but no agent has connected yet.',
+          'Connected: a valid agent heartbeat arrived within the timeout. Runtime and workload are reported separately.',
+          'Disconnected: heartbeats stopped or the agent reported it is stopping. GPUs show Unknown and never available.',
+          'Revoked: the owner revoked the environment. Its tokens and pairing code no longer work, and it cannot be reused.',
+        ],
+      },
+      {
+        heading: 'Freshness and stale status',
+        body: [
+          'The default heartbeat timeout is 45 seconds and the agent normally beats every 15 seconds. Owner reads reconcile stale environments, mark them Disconnected, set runtime and workload to Unknown, and record an event.',
+          'Only an explicitly reported termination keeps runtime status Terminated. A disconnected, stale, pending, or revoked environment never reports a GPU as available. Hardware that was reported earlier can remain visible as history, but its status is Unknown while unverified.',
+        ],
+      },
+      {
+        heading: 'Pairing codes and temporary tokens',
+        body: [
+          'A pairing code is single-use, expires after 10 minutes by default, and is stored only as a SHA-256 hash. Exchanging it issues a temporary agent bearer token that expires after 60 minutes by default and is also stored only as a hash.',
+          'The agent keeps the token in memory and uses it for heartbeat and disconnect calls. Issuing a new pairing code or revoking the environment immediately revokes existing agent tokens. Revocation stays in the audit log.',
+          'Reconnecting an agent requires a new pairing code. It never starts a job automatically, and job assignment and execution permissions are not implemented in this milestone.',
+        ],
+        note: 'Pairing and agent endpoints are rate-limited. Notifications use a per-event dedupe key so retries and repeated heartbeats never create duplicate alerts.',
+      },
+    ],
+  },
+
+  // -------------------------------------------------------------------------
+  // Experiments and Checkpoints (planned)
+  // -------------------------------------------------------------------------
+  {
+    id: 'creating-experiments',
+    category: 'experiments-checkpoints',
+    title: 'Creating experiments',
+    summary: 'How experiments will group training runs with their configuration and provenance.',
+    difficulty: 'beginner',
+    status: 'planned',
+    phase: PLANNED_EXPERIMENTS,
+    appPath: '/experiments',
+    appLabel: 'View Experiments plan',
+    keywords: ['experiment', 'run', 'provenance', 'phase 3', 'phase 5', 'planned'],
+    sections: [
+      {
+        heading: 'What an experiment will record',
+        body: [
+          'An experiment will group one or more training runs with the same goal. It will keep the model version, dataset version, tokenizer, training configuration, notes, and compute environment used.',
+          'Every metric and checkpoint will link back to its run and experiment so results can be traced and reproduced.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Planned. Basic experiment records arrive with Phase 3; the Experiments page and comparisons are planned for Phase 5. The current page explains the plan only.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'comparing-training-runs',
+    category: 'experiments-checkpoints',
+    title: 'Comparing training runs',
+    summary: 'How side-by-side run comparison will work when real runs exist.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_EXPERIMENTS,
+    appPath: '/experiments',
+    appLabel: 'View Experiments plan',
+    keywords: ['compare', 'runs', 'metrics', 'overlay', 'phase 5', 'planned'],
+    sections: [
+      {
+        heading: 'Compare with context',
+        body: [
+          'Comparison will show two or more runs next to each other with their configuration differences, dataset and model provenance, and metric histories.',
+          'Validation loss and perplexity can be overlaid only where the runs used compatible evaluation settings. Missing points stay gaps.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Planned for Phase 5. There are no training runs to compare in this build.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'latest-and-best-checkpoints',
+    category: 'experiments-checkpoints',
+    title: 'Latest and best checkpoints',
+    summary: 'The difference between latest and best checkpoints and what complete recovery needs.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/checkpoints',
+    appLabel: 'View Checkpoints plan',
+    keywords: ['latest', 'best', 'checkpoint', 'trainer state', 'recovery', 'uNexus'],
+    sections: [
+      {
+        heading: 'Latest is not always best',
+        body: [
+          'The latest checkpoint is the most recent saved training state. The best checkpoint is the one with the best validation metric so far.',
+          'The latest checkpoint can be worse than an earlier best checkpoint. The best checkpoint can also be older and contain fewer files.',
+        ],
+      },
+      {
+        heading: 'Full checkpoint or weights only',
+        body: [
+          'A full checkpoint contains weights plus optimizer, scheduler, and RNG state. Only a full checkpoint can resume training at the exact next step.',
+          'A weights-only checkpoint can be inspected or used as starting weights, but it cannot restore the optimizer history.',
+        ],
+        note: 'This distinction matters for imported projects. The existing uNexus v0.1 latest checkpoint (step 2,000) includes trainer_state.pt, while its best model (step 2,250) contains weights only. Genesis will report these differences once checkpoint import exists.',
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Checkpoint inspection and import are planned for Phase 3. No checkpoint files are accepted or read in this build.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'recovering-interrupted-training',
+    category: 'experiments-checkpoints',
+    title: 'Recovering interrupted training',
+    summary: 'How Genesis will detect a dropped connection and resume from a verified checkpoint.',
+    difficulty: 'intermediate',
+    status: 'planned',
+    phase: PLANNED_TRAINING,
+    appPath: '/checkpoints',
+    appLabel: 'View Checkpoints plan',
+    keywords: ['recovery', 'interrupted', 'disconnect', 'resume', 'heartbeat', 'lease'],
+    sections: [
+      {
+        heading: 'What happens when training is interrupted',
+        body: [
+          'The worker writes checkpoints at a configured interval and before a safe stop. Heartbeats show that it is alive.',
+          'If heartbeats stop, the environment is marked disconnected and the job is marked interrupted with its last acknowledged step. The job is not silently restarted.',
+        ],
+      },
+      {
+        heading: 'How recovery will work',
+        steps: [
+          'Reconnect or start an execution agent for the environment.',
+          'Genesis verifies the available checkpoints and their hashes.',
+          'Choose a verified full checkpoint or accept the latest verified one.',
+          'Genesis schedules a resume that continues from the checkpoint step. The job history keeps the interruption and resume boundary.',
+        ],
+      },
+      {
+        heading: 'Status in Genesis',
+        body: [
+          'Planned for Phase 3 and Phase 4. This build cannot start or resume training jobs.',
+        ],
+      },
+    ],
+  },
+];
+
+export const LEARNING_PATH: LearningPathStep[] = [
+  {
+    step: 1,
+    title: 'Create a project',
+    description: 'Give the work a home inside the workspace.',
+    lessonId: 'creating-your-first-project',
+    appPath: '/projects',
+    requirement: 'project',
+  },
+  {
+    step: 2,
+    title: 'Create a model',
+    description: 'Register the model family in Model Studio.',
+    lessonId: 'creating-a-model-in-model-studio',
+    appPath: '/model-studio',
+    requirement: 'model',
+  },
+  {
+    step: 3,
+    title: 'Configure its architecture',
+    description: 'Add an immutable version with its Transformer configuration.',
+    lessonId: 'creating-and-managing-model-versions',
+    appPath: '/model-studio',
+    requirement: 'model_version',
+  },
+  {
+    step: 4,
+    title: 'Import a dataset',
+    description: 'Store a source corpus as an immutable dataset version.',
+    lessonId: 'importing-datasets',
+    appPath: '/datasets',
+    requirement: 'dataset_version',
+  },
+  {
+    step: 5,
+    title: 'Inspect and validate the dataset',
+    description: 'Review samples, duplicates, malformed rows, and splits.',
+    lessonId: 'understanding-dataset-samples',
+    appPath: '/datasets',
+    requirement: 'dataset_version',
+  },
+  {
+    step: 6,
+    title: 'Prepare a training configuration',
+    description: 'Choose model, data, optimizer, and run control settings.',
+    lessonId: 'training-configurations',
+    appPath: '/training',
+    plannedPhase: 3,
+  },
+  {
+    step: 7,
+    title: 'Connect a compute environment',
+    description: 'Authorize a GPU runtime with the official GPU Watcher agent.',
+    lessonId: 'gcg-compute-connector',
+    appPath: '/compute',
+  },
+  {
+    step: 8,
+    title: 'Start a training job',
+    description: 'Queue a real training job for an authorized worker.',
+    lessonId: 'pretraining-from-scratch',
+    appPath: '/training',
+    plannedPhase: 3,
+  },
+  {
+    step: 9,
+    title: 'Monitor training',
+    description: 'Follow real loss, validation, perplexity, and throughput.',
+    lessonId: 'loss-validation-perplexity',
+    appPath: '/training',
+    plannedPhase: 3,
+  },
+  {
+    step: 10,
+    title: 'Inspect and preserve checkpoints',
+    description: 'Verify latest and best checkpoints and keep complete state.',
+    lessonId: 'latest-and-best-checkpoints',
+    appPath: '/checkpoints',
+    plannedPhase: 3,
+  },
+];
+
+export function getTutorialLesson(lessonId: string | undefined): TutorialLesson | undefined {
+  if (!lessonId) {
+    return undefined;
+  }
+  return TUTORIAL_LESSONS.find((lesson) => lesson.id === lessonId);
+}
+
+export function getTutorialCategory(categoryId: TutorialCategoryId): TutorialCategory {
+  return TUTORIAL_CATEGORIES.find((category) => category.id === categoryId) ?? TUTORIAL_CATEGORIES[0];
+}
+
+export function getLessonsByCategory(categoryId: TutorialCategoryId): TutorialLesson[] {
+  return TUTORIAL_LESSONS.filter((lesson) => lesson.category === categoryId);
+}
+
+function lessonText(lesson: TutorialLesson): string {
+  const parts: string[] = [lesson.title, lesson.summary, ...lesson.keywords];
+  for (const section of lesson.sections) {
+    parts.push(section.heading);
+    if (section.body) parts.push(...section.body);
+    if (section.steps) parts.push(...section.steps);
+    if (section.note) parts.push(section.note);
+  }
+  return parts.join(' ');
+}
+
+export function lessonWordCount(lesson: TutorialLesson): number {
+  return lessonText(lesson)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
+export function estimateReadingMinutes(lesson: TutorialLesson): number {
+  return Math.max(2, Math.ceil(lessonWordCount(lesson) / 200));
+}
+
+export function searchTutorialLessons(lessons: TutorialLesson[], query: string): TutorialLesson[] {
+  const term = query.trim().toLowerCase();
+  if (!term) {
+    return lessons;
+  }
+  const words = term.split(/\s+/).filter(Boolean);
+  return lessons.filter((lesson) => {
+    const haystack = `${lessonText(lesson)} ${getTutorialCategory(lesson.category).label}`.toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+}
+
+export function sortLessonsByCategory(lessons: TutorialLesson[]): TutorialLesson[] {
+  return [...lessons].sort((a, b) => {
+    const categoryDiff =
+      CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category);
+    if (categoryDiff !== 0) {
+      return categoryDiff;
+    }
+    return TUTORIAL_LESSONS.indexOf(a) - TUTORIAL_LESSONS.indexOf(b);
+  });
+}
+
+export const AVAILABLE_LESSON_COUNT = TUTORIAL_LESSONS.filter(
+  (lesson) => lesson.status === 'available',
+).length;
+export const PLANNED_LESSON_COUNT = TUTORIAL_LESSONS.filter(
+  (lesson) => lesson.status === 'planned',
+).length;

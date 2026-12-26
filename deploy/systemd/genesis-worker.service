@@ -1,0 +1,25 @@
+[Unit]
+Description=GCG Genesis training and evaluation worker (v0.9.0)
+After=network-online.target genesis-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=genesis
+Group=genesis
+WorkingDirectory=/opt/genesis/backend
+EnvironmentFile=/etc/genesis/genesis.env
+ExecStart=/opt/genesis/backend/.venv/bin/python -m app.worker.worker
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/genesis /var/log/genesis
+# Workers are isolated from the API process. Keep the same database and artifact
+# storage as the API, and use a dedicated OS user on remote worker hosts.
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
