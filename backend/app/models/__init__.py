@@ -12,6 +12,11 @@ from app.models.compute import (
 from app.models.dataset import Dataset, DatasetRecord, DatasetVersion
 from app.models.dataset_pipeline import DatasetPipelineRun
 from app.models.experiment import EvaluationRun, Experiment
+from app.models.google_drive import (
+    GoogleDriveConnection,
+    GoogleDriveImport,
+    GoogleDriveOAuthState,
+)
 from app.models.job import Job
 from app.models.job_event import JobEvent
 from app.models.model import ModelVersion, RegisteredModel
@@ -24,6 +29,7 @@ from app.models.training import TrainingJob, TrainingMetric
 from app.models.tutorial import TutorialProgress
 from app.models.user import AuthToken, User, UserSession
 from app.models.worker import (
+    RemoteComputeJob,
     ResourceReservation,
     Worker,
     WorkerEvent,
@@ -46,6 +52,9 @@ __all__ = [
     "DatasetVersion",
     "EvaluationRun",
     "Experiment",
+    "GoogleDriveConnection",
+    "GoogleDriveImport",
+    "GoogleDriveOAuthState",
     "ImportedResource",
     "Job",
     "JobEvent",
@@ -55,6 +64,7 @@ __all__ = [
     "NotificationPreference",
     "Project",
     "RegisteredModel",
+    "RemoteComputeJob",
     "ResourceReservation",
     "SourceImport",
     "Tokenizer",

@@ -1,5 +1,54 @@
 # Changelog
 
+## M5 — Security, Google Drive integration and guided learning (2026-12-26)
+
+### Roles and server information protection
+- New permission matrix (`backend/app/core/permissions.py`) with public, authenticated user,
+  administrator and owner levels. All routes check permissions in the backend, not only in the UI.
+- `/api/v1/system/hardware`, `/api/v1/system/diagnostics` and the new `/api/v1/system/security`
+  now require admin or owner (anonymous 401, regular user 403). `/api/v1/admin/users` and role
+  changes are owner-only; role changes are audited and the owner cannot change their own role.
+- Public `/api/v1/health` no longer returns the database dialect; new public `/api/v1/status`
+  returns only availability, service and public version. Legacy `member` role is normalized to `user`
+  (migration `0013_google_drive_and_roles`).
+- Settings > Accounts and roles lets the owner promote users to administrator or return them to user.
+
+### Production HTTP/HTTPS security diagnosis
+- New `/api/v1/system/security` and Setup & System panel check HTTPS, Secure cookie consistency,
+  API docs exposure, admin endpoint protection, sensitive data exposure, production configuration,
+  plain HTTP opt-in and session/CSRF controls. An HTTP deployment is never marked fully secure and
+  shows the warning that HTTP is not adequate for credentials on a public network.
+- Startup logs a warning while plain HTTP opt-in is active. `GENESIS_EXPOSE_DOCS=false` stays in
+  the default install, `GENESIS_COOKIE_SECURE=false` stays while HTTP is used, and the installer
+  never disables CSRF, SameSite or session checks.
+
+### Repository secret audit
+- Full audit of the current tree and Git history documented in `docs/SECURITY_AUDIT.md`.
+  No real secrets or private VPS data were found in committed files or history; no history rewrite
+  or deletion was performed.
+
+### Google Drive integration (OAuth 2.0, minimal `drive.file` scope)
+- New tables `google_drive_connections`, `google_drive_oauth_states`, `google_drive_imports`
+  (migration `0013_google_drive_and_roles`). Tokens are encrypted at rest with Fernet using
+  `GENESIS_INTEGRATION_ENCRYPTION_KEY`; OAuth state is hashed, single-use, expires after 10 minutes
+  and uses PKCE S256.
+- Endpoints: status, connect, callback, disconnect (revokes tokens), files (folders, search, filters,
+  format detection and import status) and import (downloads to owner-scoped artifact storage with
+  SHA-256, or registers a `genesis.model.v1` JSON as a Model Studio model).
+- Google Drive explorer page (`/google-drive`) with connect/disconnect, breadcrumbs, search, kind
+  filters, format/size/date/import-status columns, target project selector and recent imports.
+  HTTPS requirement for Google's redirect URI on public hosts is shown clearly.
+- Detects `.safetensors`, `.bin`, `.pt`, `.pth`, `.gguf`, `.onnx`, `.json`, tokenizer and config files.
+
+### Guided learning and docs
+- Six new guided lessons (roles and permissions, HTTP vs HTTPS, connecting Drive, browsing and
+  searching Drive, importing models from Drive, model formats), new "Security & Integrations"
+  category, Drive requirement tracked from the database, and a new learning path step.
+- Tutorial routes (`/tutorial`, `/tutorial/:lessonId`) are reachable again and linked in the sidebar.
+- Help articles for Google Drive and roles/server security; docs updated (`DEPLOYMENT.md`, `API.md`,
+  `SECURITY.md`, `SECURITY_AUDIT.md`, `.env.example`, `.env.production.example`).
+- New dependencies: `httpx` and `cryptography` in the backend runtime.
+
 ## 0.9.0 — Usable Platform Release (2026-12-26)
 
 Pre-1.0.0 release focused on making Genesis usable, secure, documented, and connectable to

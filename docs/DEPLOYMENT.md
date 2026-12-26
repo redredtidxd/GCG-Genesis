@@ -111,7 +111,11 @@ CREATE DATABASE genesis OWNER genesis;
 
 ```bash
 curl -s http://127.0.0.1:8090/api/v1/health
-# Expect: status ok, version 0.9.0, database ok, database_dialect postgresql
+# Expect: status ok, version 0.9.0, database ok (no internal server details)
+curl -s http://127.0.0.1:8090/api/v1/status
+# Expect: available true, service gcg-genesis-api, version 0.9.0
+# After signing in as owner/admin: GET /api/v1/system/security shows HTTPS, cookies,
+# docs exposure and production configuration checks.
 systemctl status genesis-api genesis-worker postgresql --no-pager
 systemctl is-active genesis-api genesis-worker postgresql
 journalctl -u genesis-api -n 50 --no-pager
@@ -202,10 +206,41 @@ default installation.
 
 ## 10. Optional HTTPS with a domain later
 
-The default installation has no domain and uses HTTP. On an untrusted network, use a VPN or put
-TLS in front (Caddy/nginx). Then set `https://` in `GENESIS_PUBLIC_APP_URL`,
-`GENESIS_ALLOWED_ORIGINS`, `GENESIS_ALLOWED_HOSTS`, set `GENESIS_COOKIE_SECURE=true` and
-`GENESIS_ALLOW_INSECURE_HTTP=false`, and restart `genesis-api`.
+The default installation has no domain and uses HTTP. **HTTP is not adequate for entering
+credentials on a public network.** Use a VPN now, or move to HTTPS. Genesis shows a clear
+warning in Setup & System > Production security diagnosis and never marks an HTTP deployment as
+fully secure. CSRF, SameSite, HttpOnly cookies and session validation remain enabled in all cases;
+never disable them to fix compatibility.
+
+To enable HTTPS:
+
+1. Point a domain at the server and put a TLS reverse proxy (for example Caddy) in front of
+   `127.0.0.1:8090`. See `deploy/Caddyfile` and use the domain block with automatic TLS when you
+   have a domain.
+2. Set `GENESIS_PUBLIC_APP_URL=https://your-domain`, add the domain to `GENESIS_ALLOWED_ORIGINS`
+   and `GENESIS_ALLOWED_HOSTS`.
+3. Set `GENESIS_COOKIE_SECURE=true` and `GENESIS_ALLOW_INSECURE_HTTP=false` **only after HTTPS
+   works**. Secure cookies on an HTTP site prevent browsers from sending the session cookie and
+   sign-in fails.
+4. Keep `GENESIS_EXPOSE_DOCS=false`. Restart `genesis-api` and re-run Setup & System >
+   Production security diagnosis. It should report HTTPS active, Secure cookies on and overall
+   OK. Only then is `secure=true` reported.
+
+## 10.1 Google Drive integration (optional)
+
+1. In Google Cloud Console create an OAuth 2.0 Client ID of type **Web application**.
+2. Add the redirect URI exactly as shown in **Google Drive** inside Genesis (default:
+   `<GENESIS_PUBLIC_APP_URL>/api/v1/integrations/google-drive/callback`). Google accepts HTTPS
+   redirect URIs for public hosts; plain HTTP only works for `localhost` during local development.
+3. Set in `/etc/genesis/genesis.env`: `GENESIS_GOOGLE_OAUTH_CLIENT_ID`,
+   `GENESIS_GOOGLE_OAUTH_CLIENT_SECRET`, and `GENESIS_INTEGRATION_ENCRYPTION_KEY` (long random
+   value, for example `openssl rand -base64 48`). `GENESIS_GOOGLE_DRIVE_REDIRECT_URI` is optional.
+4. Restart `genesis-api`. Open **Google Drive** in the sidebar and select **Connect Google Drive**.
+   Genesis requests the minimal `drive.file` scope, stores tokens encrypted at rest, and lets you
+   browse folders, search, filter formats, and import model files into artifact storage or Model
+   Studio (`genesis.model.v1` JSON with a selected project).
+5. Re-running the installer preserves the existing environment file and appends
+   `GENESIS_INTEGRATION_ENCRYPTION_KEY` if it is missing.
 
 ## 11. Desktop client
 

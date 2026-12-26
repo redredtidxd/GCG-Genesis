@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     expose_docs: bool = True
     max_request_bytes: int = 1_000_000
 
+    # Google Drive integration (OAuth 2.0, minimal drive.file scope).
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_drive_redirect_uri: str = ""
+    # Secret used to encrypt stored OAuth tokens. Set a long random value.
+    integration_encryption_key: str = ""
+    google_drive_max_import_bytes: int = Field(default=2_000_000_000, gt=0, le=8_000_000_000)
+
     # Shared artifact store and Phase 2 upload limits.
     artifact_root: str = ""
     max_upload_bytes: int = Field(default=25_000_000, gt=0, le=1_000_000_000)
@@ -105,6 +113,14 @@ class Settings(BaseSettings):
     worker_rate_limit_per_minute: int = Field(default=180, ge=1, le=10_000)
     worker_enroll_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
     evaluation_inline_execution: bool = True
+
+    # M5.1 Genesis Compute Agent distribution and release metadata.
+    # GENESIS_AGENT_DIST_DIR points to compiled release artifacts served by the
+    # public /agent/download endpoints. The installer populates this directory
+    # from GitHub Releases; when a file is absent the UI reports it as unavailable.
+    agent_dist_dir: str = ""
+    agent_github_repo: str = "redredtidxd/GCG-Genesis"
+    agent_release_tag: str = "agent-v1.0.0"
 
     # M6 live event streaming.
     event_ws_poll_seconds: float = Field(default=0.5, gt=0, le=30.0)

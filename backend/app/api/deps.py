@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.permissions import Permission, role_has_permission
 from app.core.security import constant_time_equal
 from app.db.session import get_db
 from app.models.user import User, UserSession
@@ -45,3 +46,47 @@ def require_csrf(request: Request, auth: CurrentAuth) -> AuthContext:
 
 
 CsrfAuth = Annotated[AuthContext, Depends(require_csrf)]
+
+
+def _deny() -> AppError:
+    return AppError(
+        status_code=403,
+        code="permission_denied",
+        message="You do not have permission to access this resource.",
+    )
+
+
+def require_permission(permission: Permission):
+    """Return a dependency that requires an authenticated role with a permission."""
+
+    def dependency(auth: CurrentAuth) -> AuthContext:
+        if not role_has_permission(auth.user.role, permission):
+            raise _deny()
+        return auth
+
+    return dependency
+
+
+def require_csrf_permission(permission: Permission):
+    """Return a dependency for state-changing routes with a permission check."""
+
+    def dependency(auth: CsrfAuth) -> AuthContext:
+        if not role_has_permission(auth.user.role, permission):
+            raise _deny()
+        return auth
+
+    return dependency
+
+
+SystemDiagnosticsAuth = Annotated[
+    AuthContext, Depends(require_permission(Permission.SYSTEM_DIAGNOSTICS))
+]
+AdminPanelAuth = Annotated[AuthContext, Depends(require_permission(Permission.ADMIN_PANEL))]
+OwnerAuth = Annotated[AuthContext, Depends(require_permission(Permission.USERS_MANAGE))]
+DriveAuth = Annotated[AuthContext, Depends(require_permission(Permission.INTEGRATIONS_DRIVE))]
+DriveCsrfAuth = Annotated[
+    AuthContext, Depends(require_csrf_permission(Permission.INTEGRATIONS_DRIVE))
+]
+OwnerCsrfAuth = Annotated[
+    AuthContext, Depends(require_csrf_permission(Permission.USERS_MANAGE))
+]

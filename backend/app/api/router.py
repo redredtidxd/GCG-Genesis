@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.routes import (
+    admin,
+    agent,
     auth,
     checkpoints,
     compute,
@@ -9,6 +11,7 @@ from app.api.routes import (
     evaluations,
     events,
     experiments,
+    google_drive,
     health,
     imports,
     models,
@@ -27,6 +30,9 @@ from app.api.routes import (
 
 api_router = APIRouter()
 api_router.include_router(health.router)
+api_router.include_router(admin.router)
+api_router.include_router(agent.router)
+api_router.include_router(google_drive.router)
 api_router.include_router(imports.router)
 api_router.include_router(auth.router)
 api_router.include_router(projects.router)

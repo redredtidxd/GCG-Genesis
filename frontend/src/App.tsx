@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 
 import { AppShell } from '@/components/layout/AppShell';
@@ -9,7 +9,10 @@ import { AuthPage } from '@/features/auth/AuthPage';
 import { CheckpointsPage } from '@/pages/CheckpointsPage';
 import { ComputePage } from '@/pages/ComputePage';
 import { HelpCenterPage } from '@/pages/HelpCenterPage';
+import { GoogleDrivePage } from '@/pages/GoogleDrivePage';
 import { SystemPage } from '@/pages/SystemPage';
+import { TutorialPage } from '@/pages/TutorialPage';
+import { TutorialLessonPage } from '@/pages/TutorialLessonPage';
 import { ImportsPage } from '@/pages/ImportsPage';
 import { UnexusProjectPage } from '@/pages/UnexusProjectPage';
 import { DatasetDetailPage } from '@/pages/DatasetDetailPage';
@@ -98,6 +101,7 @@ export default function App() {
         <Route path="/tokenizers/:tokenizerId" element={<TokenizerDetailPage />} />
         <Route path="/training" element={<TrainingPage />} />
         <Route path="/imports" element={<ImportsPage />} />
+        <Route path="/google-drive" element={<GoogleDrivePage />} />
         <Route path="/unexus" element={<UnexusProjectPage />} />
         <Route path="/workers" element={<WorkersPage />} />
         <Route path="/scheduler" element={<SchedulerPage />} />
@@ -109,8 +113,8 @@ export default function App() {
         <Route path="/onboarding" element={<SystemPage />} />
         <Route path="/help" element={<HelpCenterPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/tutorial" element={<Navigate to="/help" replace />} />
-        <Route path="/tutorial/:lessonId" element={<Navigate to="/help" replace />} />
+        <Route path="/tutorial" element={<TutorialPage />} />
+        <Route path="/tutorial/:lessonId" element={<TutorialLessonPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

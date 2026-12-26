@@ -72,8 +72,18 @@ class OverviewResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
+    """Public health payload. Internal host and database details stay private."""
+
     status: Literal["ok"]
     service: str
     version: str
     database: Literal["ok"]
-    database_dialect: str
+
+
+class PublicStatusResponse(BaseModel):
+    """Minimal public service status. Never includes server or VPS details."""
+
+    status: Literal["ok"]
+    available: bool = True
+    service: str
+    version: str

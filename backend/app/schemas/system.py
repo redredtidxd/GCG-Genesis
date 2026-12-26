@@ -65,3 +65,21 @@ class DiagnosticsResponse(BaseModel):
     environment: str
     overall: Literal["ok", "warning", "error"]
     checks: list[DiagnosticCheck]
+
+
+class SecurityAuditResponse(BaseModel):
+    """Administrative production security diagnosis (HTTPS, cookies, exposure)."""
+
+    generated_at: UtcDatetime = Field(default_factory=utcnow, validate_default=True)
+    version: str
+    environment: str
+    overall: Literal["ok", "warning", "error"]
+    # A deployment is never reported as fully secure while it uses plain HTTP.
+    secure: bool
+    https_enabled: bool
+    cookie_secure: bool
+    docs_exposed: bool
+    insecure_http_allowed: bool
+    public_url_scheme: str
+    warnings: list[str] = Field(default_factory=list)
+    checks: list[DiagnosticCheck]

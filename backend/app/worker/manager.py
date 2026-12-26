@@ -16,7 +16,7 @@ from app.core.errors import AppError, field_error
 from app.core.utils import new_id, utcnow
 from app.models.experiment import EvaluationRun
 from app.models.training import TrainingJob
-from app.models.worker import ResourceReservation, Worker, WorkerToken
+from app.models.worker import RemoteComputeJob, ResourceReservation, Worker, WorkerToken
 from app.schemas.worker import (
     WorkerCapabilitiesPayload,
     WorkerCreate,
@@ -75,7 +75,18 @@ class WorkerManager:
             )
             is not None
         )
-        return training + evaluation
+        remote = int(
+            db.scalar(
+                select(RemoteComputeJob.id)
+                .where(
+                    RemoteComputeJob.worker_id == worker_id,
+                    RemoteComputeJob.status.in_(("queued", "running")),
+                )
+                .limit(1)
+            )
+            is not None
+        )
+        return training + evaluation + remote
 
     # ------------------------------------------------------------------
     # Registration and enrollment
@@ -92,6 +103,8 @@ class WorkerManager:
             owner_id=owner_id,
             name=payload.name,
             display_name=payload.display_name,
+            description=payload.description,
+            tags=list(payload.tags),
             environment=payload.environment,
             status="pending",
             enabled=True,
@@ -307,6 +320,15 @@ class WorkerManager:
                         TrainingJob.assigned_worker_id == worker.id,
                     )
                 )
+            elif payload.current_task_kind == "remote_job":
+                owned = db.scalar(
+                    select(RemoteComputeJob.id).where(
+                        RemoteComputeJob.id == job_id,
+                        RemoteComputeJob.owner_id == worker.owner_id,
+                        RemoteComputeJob.worker_id == worker.id,
+                        RemoteComputeJob.status == "running",
+                    )
+                )
             else:
                 owned = db.scalar(
                     select(EvaluationRun.id).where(
@@ -350,6 +372,14 @@ class WorkerManager:
                 cancel_requested = bool(
                     db.scalar(
                         select(TrainingJob.cancel_requested).where(TrainingJob.id == job_id)
+                    )
+                )
+            elif payload.current_task_kind == "remote_job":
+                cancel_requested = bool(
+                    db.scalar(
+                        select(RemoteComputeJob.cancel_requested).where(
+                            RemoteComputeJob.id == job_id
+                        )
                     )
                 )
             else:
@@ -470,6 +500,62 @@ class WorkerManager:
     # ------------------------------------------------------------------
     # Maintenance and lifecycle actions
     # ------------------------------------------------------------------
+    def issue_pairing_code(
+        self, db: Session, owner_id: str, actor_id: str, worker_id: str
+    ) -> tuple[Worker, str, Any]:
+        """Issue a fresh single-use pairing code for a pending/offline worker."""
+
+        settings = get_settings()
+        worker = self._owned_worker(db, owner_id, worker_id)
+        now = utcnow()
+        if worker.status == "revoked":
+            raise AppError(
+                status_code=409,
+                code="worker_revoked",
+                message="A revoked worker cannot be paired again. Register a new worker.",
+            )
+        if worker.status == "online" and worker.heartbeat_expires_at and worker.heartbeat_expires_at > now:
+            raise AppError(
+                status_code=409,
+                code="worker_already_online",
+                message="This worker is already connected. Revoke or disconnect it before pairing again.",
+            )
+        if not worker.enabled:
+            raise AppError(
+                status_code=409,
+                code="worker_disabled",
+                message="Enable the worker before issuing a new pairing code.",
+            )
+        raw_token = _new_secret("wkr_enroll")
+        expires_at = now + timedelta(minutes=settings.worker_enrollment_ttl_minutes)
+        worker.enrollment_token_hash = _hash_secret(raw_token)
+        worker.enrollment_expires_at = expires_at
+        worker.status = "pending"
+        worker.current_job_id = None
+        worker.current_task_kind = None
+        worker.updated_at = now
+        audit_service.record(
+            db,
+            owner_id=owner_id,
+            actor_id=actor_id,
+            action="worker.pairing_code_issued",
+            resource_type="worker",
+            resource_id=worker.id,
+            summary=f"Issued a new one-time pairing code for worker '{worker.name}'.",
+            details={"worker_id": worker.id, "enrollment_expires_at": expires_at.isoformat()},
+        )
+        WorkerEventManager.record_worker_event(
+            db,
+            owner_id=owner_id,
+            worker_id=worker.id,
+            event_type="worker.pairing_code_issued",
+            summary=f"New one-time pairing code issued for '{worker.name}'.",
+            details={"enrollment_expires_at": expires_at.isoformat()},
+        )
+        db.commit()
+        db.refresh(worker)
+        return worker, raw_token, expires_at
+
     def enable(self, db: Session, owner_id: str, actor_id: str, worker_id: str) -> Worker:
         worker = self._owned_worker(db, owner_id, worker_id)
         if worker.status == "revoked":
@@ -719,6 +805,28 @@ class WorkerManager:
             )
             .values(status="released", released_at=now, release_reason=reason[:120])
         )
+        queued_remote = list(
+            db.scalars(
+                select(RemoteComputeJob).where(
+                    RemoteComputeJob.worker_id == worker.id,
+                    RemoteComputeJob.status == "queued",
+                )
+            )
+        )
+        for remote_job in queued_remote:
+            remote_job.status = "cancelled"
+            remote_job.finished_at = now
+            remote_job.error_code = reason[:64]
+            remote_job.error_message = f"Job cancelled before start ({reason})."[:300]
+            remote_job.updated_at = now
+        db.execute(
+            update(RemoteComputeJob)
+            .where(
+                RemoteComputeJob.worker_id == worker.id,
+                RemoteComputeJob.status == "running",
+            )
+            .values(cancel_requested=True, updated_at=now)
+        )
 
     def mark_offline(self, db: Session, worker: Worker, *, reason: str = "graceful_shutdown") -> Worker:
         """Graceful worker shutdown: go offline and return unstarted assignments to the queue."""
@@ -774,6 +882,20 @@ class WorkerManager:
             worker.current_job_id = None
             worker.current_task_kind = None
             worker.updated_at = now
+            db.execute(
+                update(RemoteComputeJob)
+                .where(
+                    RemoteComputeJob.worker_id == worker.id,
+                    RemoteComputeJob.status == "running",
+                )
+                .values(
+                    status="failed",
+                    error_code="agent_offline",
+                    error_message="The compute agent stopped sending heartbeats during the job.",
+                    finished_at=now,
+                    updated_at=now,
+                )
+            )
             WorkerScheduler().release_worker_reservations(
                 db, worker.id, "heartbeat_timeout", status="expired", commit=False
             )

@@ -30,6 +30,7 @@ from app.schemas.system import (
     HardwareCapabilities,
     HardwareResponse,
     LocalGpuInfo,
+    SecurityAuditResponse,
 )
 from app.services import artifact_service
 
@@ -568,5 +569,251 @@ def build_diagnostics(db: Session, owner_id: str) -> DiagnosticsResponse:
         version=__version__,
         environment=settings.environment,
         overall=overall,
+        checks=checks,
+    )
+
+
+# Paths that must stay restricted to admin/owner roles. The permission matrix in
+# app.core.permissions and the route dependencies enforce this at request time.
+ADMIN_ONLY_PATHS = (
+    "/system/hardware",
+    "/system/diagnostics",
+    "/system/security",
+    "/admin/users",
+)
+
+
+def build_security_diagnostics(settings: Settings | None = None) -> SecurityAuditResponse:
+    """Production security diagnosis for the real HTTP/HTTPS deployment.
+
+    A deployment is never marked fully secure while HTTPS is not active, even when
+    every other setting is correct.
+    """
+
+    settings = settings or get_settings()
+    scheme = settings.public_app_url.split(":", 1)[0].lower() if settings.public_app_url else ""
+    https_enabled = scheme == "https"
+    docs_exposed = bool(settings.expose_docs)
+    insecure_http = bool(settings.allow_insecure_http and not https_enabled)
+    checks: list[DiagnosticCheck] = []
+    warnings: list[str] = []
+
+    # 1. HTTPS / transport
+    if https_enabled:
+        checks.append(
+            DiagnosticCheck(
+                key="https",
+                label="HTTPS transport",
+                status="ok",
+                detail="GENESIS_PUBLIC_APP_URL uses HTTPS.",
+            )
+        )
+    else:
+        warnings.append(
+            "HTTPS is not active. Plain HTTP is not adequate for entering credentials on a "
+            "public network. Configure a domain and TLS, then enable secure cookies."
+        )
+        checks.append(
+            DiagnosticCheck(
+                key="https",
+                label="HTTPS transport",
+                status="warning",
+                detail=(
+                    f"HTTPS is not active (public URL scheme: {scheme or 'unknown'}). "
+                    "The installation is not fully secure while it uses HTTP."
+                ),
+                action=(
+                    "Add a domain with a TLS certificate (see docs/DEPLOYMENT.md), set "
+                    "GENESIS_PUBLIC_APP_URL=https://..., GENESIS_COOKIE_SECURE=true and "
+                    "GENESIS_ALLOW_INSECURE_HTTP=false."
+                ),
+                action_path="/help?article=deployment",
+            )
+        )
+
+    # 2. Secure cookies
+    if https_enabled and settings.cookie_secure:
+        cookie_status = "ok"
+        cookie_detail = "Session cookies use the Secure flag and are only sent over HTTPS."
+    elif not https_enabled and settings.cookie_secure:
+        cookie_status = "error"
+        cookie_detail = (
+            "GENESIS_COOKIE_SECURE=true while HTTPS is not active. Browsers will not send "
+            "the session cookie over HTTP and sign-in will fail."
+        )
+        warnings.append(cookie_detail)
+    elif https_enabled and not settings.cookie_secure:
+        cookie_status = "warning"
+        cookie_detail = "HTTPS is active but GENESIS_COOKIE_SECURE is false."
+        warnings.append(cookie_detail)
+    else:
+        cookie_status = "warning"
+        cookie_detail = (
+            "Session cookies are not marked Secure because the installation uses HTTP. "
+            "HttpOnly, SameSite=Lax, CSRF validation and session checks stay enabled."
+        )
+    checks.append(
+        DiagnosticCheck(
+            key="secure_cookies",
+            label="Secure session cookies",
+            status=cookie_status,
+            detail=cookie_detail,
+            action=(
+                None
+                if cookie_status == "ok"
+                else "Set GENESIS_COOKIE_SECURE=true only after HTTPS is working."
+            ),
+        )
+    )
+
+    # 3. API documentation exposure
+    if not docs_exposed:
+        checks.append(
+            DiagnosticCheck(
+                key="api_docs",
+                label="API documentation exposure",
+                status="ok",
+                detail="GENESIS_EXPOSE_DOCS is false. /api/v1/docs and the OpenAPI schema are disabled.",
+            )
+        )
+    else:
+        warnings.append("API documentation is exposed (GENESIS_EXPOSE_DOCS=true).")
+        checks.append(
+            DiagnosticCheck(
+                key="api_docs",
+                label="API documentation exposure",
+                status="error" if settings.is_production else "warning",
+                detail=(
+                    "GENESIS_EXPOSE_DOCS is true. The interactive docs and OpenAPI schema are "
+                    "publicly reachable."
+                ),
+                action="Set GENESIS_EXPOSE_DOCS=false in production.",
+            )
+        )
+
+    # 4. Administrative endpoints
+    checks.append(
+        DiagnosticCheck(
+            key="admin_endpoints",
+            label="Administrative endpoints",
+            status="ok",
+            detail=(
+                "Server diagnostics, hardware, security audit and user management require "
+                "an admin or owner role. Anonymous requests receive 401 and regular users "
+                "receive 403 (" + ", ".join(ADMIN_ONLY_PATHS) + ")."
+            ),
+        )
+    )
+
+    # 5. Public exposure and sensitive information
+    checks.append(
+        DiagnosticCheck(
+            key="sensitive_exposure",
+            label="Sensitive information exposure",
+            status="ok" if not insecure_http else "warning",
+            detail=(
+                "Public endpoints expose only service availability and the public app version. "
+                + (
+                    "This instance explicitly allows plain HTTP for an IP deployment; "
+                    "traffic is not encrypted on the network."
+                    if insecure_http
+                    else "Server hardware, logs, environment and database details stay private."
+                )
+            ),
+            action=(
+                "Use a VPN or add HTTPS for untrusted networks." if insecure_http else None
+            ),
+        )
+    )
+
+    # 6. Production configuration
+    missing: list[str] = []
+    if not settings.is_production:
+        missing.append("GENESIS_ENVIRONMENT is not production")
+    if settings.database_url.startswith("sqlite"):
+        missing.append("GENESIS_DATABASE_URL is SQLite instead of PostgreSQL")
+    if docs_exposed:
+        missing.append("GENESIS_EXPOSE_DOCS is true")
+    if settings.cookie_secure != https_enabled:
+        missing.append("GENESIS_COOKIE_SECURE does not match the active transport")
+    if not settings.allowed_hosts:
+        missing.append("GENESIS_ALLOWED_HOSTS is empty")
+
+    if not missing:
+        checks.append(
+            DiagnosticCheck(
+                key="production_config",
+                label="Production configuration",
+                status="ok",
+                detail="Production mode, PostgreSQL, hidden docs and cookie policy are consistent.",
+            )
+        )
+    else:
+        warnings.append("Production configuration needs attention: " + "; ".join(missing) + ".")
+        checks.append(
+            DiagnosticCheck(
+                key="production_config",
+                label="Production configuration",
+                status="warning",
+                detail="; ".join(missing) + ".",
+                action="Review docs/DEPLOYMENT.md and the environment file.",
+                action_path="/help?article=deployment",
+            )
+        )
+
+    # 7. HTTP explicit opt-in
+    if insecure_http:
+        checks.append(
+            DiagnosticCheck(
+                key="insecure_http_opt_in",
+                label="Plain HTTP opt-in",
+                status="warning",
+                detail=(
+                    "GENESIS_ALLOW_INSECURE_HTTP=true is active. Credentials entered over "
+                    "plain HTTP on a public network can be read by others. Do not use real "
+                    "passwords until HTTPS is configured, or use a VPN."
+                ),
+            )
+        )
+
+    # 8. CSRF, cookies and session controls stay enforced
+    checks.append(
+        DiagnosticCheck(
+            key="session_controls",
+            label="Session and CSRF controls",
+            status="ok",
+            detail=(
+                "CSRF tokens, SameSite=Lax cookies, HttpOnly cookies, origin checks and "
+                "server-side session validation remain enabled."
+            ),
+        )
+    )
+
+    if any(check.status == "error" for check in checks):
+        overall = "error"
+    elif any(check.status == "warning" for check in checks):
+        overall = "warning"
+    else:
+        overall = "ok"
+
+    secure = bool(
+        https_enabled
+        and settings.cookie_secure
+        and not docs_exposed
+        and not insecure_http
+        and overall == "ok"
+    )
+
+    return SecurityAuditResponse(
+        version=__version__,
+        environment=settings.environment,
+        overall=overall,
+        secure=secure,
+        https_enabled=https_enabled,
+        cookie_secure=settings.cookie_secure,
+        docs_exposed=docs_exposed,
+        insecure_http_allowed=settings.allow_insecure_http,
+        public_url_scheme=scheme,
+        warnings=warnings,
         checks=checks,
     )

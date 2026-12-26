@@ -3,6 +3,13 @@ from fastapi import APIRouter, Header, Query, Request, status
 from app.api.deps import CsrfAuth, CurrentAuth, DbSession
 from app.core.errors import AppError
 from app.schemas.worker import (
+    PairingCodeResponse,
+    RemoteJobAssignment,
+    RemoteJobCreate,
+    RemoteJobListResponse,
+    RemoteJobProgressRequest,
+    RemoteJobResponse,
+    RemoteJobResultRequest,
     WorkerActionRequest,
     WorkerCreate,
     WorkerEnrollRequest,
@@ -12,9 +19,10 @@ from app.schemas.worker import (
     WorkerHeartbeatRequest,
     WorkerHeartbeatResponse,
     WorkerListResponse,
+    WorkerCompatibilityResponse,
     WorkerResponse,
 )
-from app.services import worker_service
+from app.services import remote_job_service, worker_service
 from app.worker.manager import WorkerManager
 
 
@@ -101,6 +109,48 @@ def worker_offline(
     return worker_service.worker_response(db, updated)
 
 
+@router.get(
+    "/workers/me/jobs/next",
+    response_model=RemoteJobAssignment | None,
+    summary="Claim the next owner-authorized isolated job for this agent",
+)
+def worker_next_job(
+    db: DbSession, authorization: str | None = Header(default=None)
+) -> RemoteJobAssignment | None:
+    worker, _token = WorkerManager().authenticate(db, _bearer(authorization))
+    return remote_job_service.claim_next_remote_job(db, worker)
+
+
+@router.post(
+    "/workers/me/jobs/{job_id}/progress",
+    response_model=RemoteJobResponse,
+    summary="Report bounded progress for a running isolated job",
+)
+def worker_remote_job_progress(
+    job_id: str,
+    payload: RemoteJobProgressRequest,
+    db: DbSession,
+    authorization: str | None = Header(default=None),
+) -> RemoteJobResponse:
+    worker, _token = WorkerManager().authenticate(db, _bearer(authorization))
+    return remote_job_service.report_progress(db, worker, job_id, payload)
+
+
+@router.post(
+    "/workers/me/jobs/{job_id}/result",
+    response_model=RemoteJobResponse,
+    summary="Report the validated result of an isolated job",
+)
+def worker_remote_job_result(
+    job_id: str,
+    payload: RemoteJobResultRequest,
+    db: DbSession,
+    authorization: str | None = Header(default=None),
+) -> RemoteJobResponse:
+    worker, _token = WorkerManager().authenticate(db, _bearer(authorization))
+    return remote_job_service.report_result(db, worker, job_id, payload)
+
+
 # ----------------------------------------------------------------------
 # Owner-scoped operator endpoints (session + CSRF)
 # ----------------------------------------------------------------------
@@ -131,12 +181,101 @@ def create_worker(
 
 
 @router.get(
+    "/workers/compatibility",
+    response_model=WorkerCompatibilityResponse,
+    summary="List workers with compatibility reasons for memory, VRAM, PyTorch, and CUDA requirements",
+)
+def worker_compatibility(
+    auth: CurrentAuth,
+    db: DbSession,
+    min_ram_mb: int = Query(default=0, ge=0, le=100_000_000),
+    min_vram_mb: int = Query(default=0, ge=0, le=10_000_000),
+    require_torch: bool = Query(default=True),
+    require_cuda: bool = Query(default=False),
+) -> WorkerCompatibilityResponse:
+    return remote_job_service.worker_compatibility(
+        db,
+        auth.user.id,
+        min_ram_mb=min_ram_mb,
+        min_vram_mb=min_vram_mb,
+        require_torch=require_torch,
+        require_cuda=require_cuda,
+    )
+
+
+@router.post(
+    "/workers/{worker_id}/pairing-code",
+    response_model=PairingCodeResponse,
+    summary="Generate a fresh one-time pairing code for a pending or offline worker",
+)
+def issue_worker_pairing_code(
+    worker_id: str, auth: CsrfAuth, db: DbSession
+) -> PairingCodeResponse:
+    return worker_service.issue_pairing_code(db, auth.user.id, auth.user.id, worker_id)
+
+
+@router.get(
     "/workers/{worker_id}",
     response_model=WorkerResponse,
     summary="Read worker hardware, capabilities, utilization, and availability",
 )
 def get_worker(worker_id: str, auth: CurrentAuth, db: DbSession) -> WorkerResponse:
     return worker_service.get_worker(db, auth.user.id, worker_id)
+
+
+@router.post(
+    "/workers/{worker_id}/remote-jobs",
+    response_model=RemoteJobResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Send one owner-authorized isolated job to an online remote agent",
+)
+def create_worker_remote_job(
+    worker_id: str,
+    payload: RemoteJobCreate,
+    auth: CsrfAuth,
+    db: DbSession,
+) -> RemoteJobResponse:
+    return remote_job_service.create_remote_job(
+        db, auth.user.id, auth.user.id, worker_id, payload
+    )
+
+
+@router.get(
+    "/workers/{worker_id}/remote-jobs",
+    response_model=RemoteJobListResponse,
+    summary="List isolated jobs sent to a worker's compute agent",
+)
+def list_worker_remote_jobs(
+    worker_id: str,
+    auth: CurrentAuth,
+    db: DbSession,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> RemoteJobListResponse:
+    return remote_job_service.list_remote_jobs(db, auth.user.id, worker_id, limit=limit)
+
+
+@router.get(
+    "/workers/{worker_id}/remote-jobs/{job_id}",
+    response_model=RemoteJobResponse,
+    summary="Read one isolated remote job, progress, and validated result",
+)
+def get_worker_remote_job(
+    worker_id: str, job_id: str, auth: CurrentAuth, db: DbSession
+) -> RemoteJobResponse:
+    return remote_job_service.get_remote_job(db, auth.user.id, worker_id, job_id)
+
+
+@router.post(
+    "/workers/{worker_id}/remote-jobs/{job_id}/cancel",
+    response_model=RemoteJobResponse,
+    summary="Cancel a queued remote job or request cancellation of a running one",
+)
+def cancel_worker_remote_job(
+    worker_id: str, job_id: str, auth: CsrfAuth, db: DbSession
+) -> RemoteJobResponse:
+    return remote_job_service.cancel_remote_job(
+        db, auth.user.id, auth.user.id, worker_id, job_id
+    )
 
 
 @router.get(

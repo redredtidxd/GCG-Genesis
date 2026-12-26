@@ -12,6 +12,7 @@ import {
   EmailVerificationPanel,
   SessionsPanel,
 } from '@/features/settings/AccountPanels';
+import { AdminUsersPanel } from '@/features/settings/AdminUsersPanel';
 import { AuditLogPanel } from '@/features/settings/AuditLogPanel';
 import { ResourcesPanel } from '@/features/settings/ResourcesPanel';
 import { ApiError, authApi } from '@/lib/api';
@@ -258,6 +259,7 @@ export function SettingsPage() {
         <SessionsPanel />
         <DataRightsPanel />
         <ResourcesPanel />
+        {user?.role === 'owner' ? <AdminUsersPanel /> : null}
         <AuditLogPanel />
 
         <section

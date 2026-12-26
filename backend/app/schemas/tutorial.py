@@ -19,6 +19,7 @@ class TutorialRequirementState(BaseModel):
     dataset: bool
     dataset_version: bool
     dataset_split: bool
+    google_drive: bool = False
 
 
 class TutorialProgressResponse(BaseModel):

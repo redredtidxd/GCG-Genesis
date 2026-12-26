@@ -9,6 +9,7 @@ from app.core.errors import AppError
 from app.models.training import TrainingJob
 from app.models.worker import ResourceReservation, Worker
 from app.schemas.worker import (
+    PairingCodeResponse,
     ReservationResponse,
     WorkerActionRequest,
     WorkerAvailableResources,
@@ -45,6 +46,7 @@ def _gpu_responses(worker: Worker) -> list[WorkerGpuResponse]:
                 utilization_percent=gpu.get("utilization_percent"),
                 temperature_c=gpu.get("temperature_c"),
                 cuda_capability=gpu.get("cuda_capability"),
+                driver_version=gpu.get("driver_version"),
                 available=bool(gpu.get("available", False)),
             )
         )
@@ -89,7 +91,12 @@ def worker_response(db: Session, worker: Worker) -> WorkerResponse:
         display_name=worker.display_name,
         environment=worker.environment,  # type: ignore[arg-type]
         status=worker.status,  # type: ignore[arg-type]
+        description=worker.description or "",
+        tags=list(worker.tags or []),
         enabled=bool(worker.enabled),
+        enrollment_expires_at=(
+            worker.enrollment_expires_at if worker.status == "pending" else None
+        ),
         maintenance_mode=bool(worker.maintenance_mode),
         heartbeat_fresh=fresh,
         connection_status=connection,
@@ -255,6 +262,25 @@ def worker_jobs(
         }
         for job in rows
     ]
+
+
+def issue_pairing_code(
+    db: Session, owner_id: str, actor_id: str, worker_id: str
+) -> PairingCodeResponse:
+    worker, raw_token, expires_at = WorkerManager().issue_pairing_code(
+        db, owner_id, actor_id, worker_id
+    )
+    return PairingCodeResponse(
+        worker_id=worker.id,
+        name=worker.name,
+        status=worker.status,  # type: ignore[arg-type]
+        enrollment_token=raw_token,
+        enrollment_expires_at=expires_at,
+        message=(
+            "New one-time pairing code issued. It is shown only once, expires "
+            "automatically, and replaces any previous code."
+        ),
+    )
 
 
 def rotate_credentials(

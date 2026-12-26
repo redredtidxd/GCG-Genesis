@@ -111,6 +111,15 @@ import type {
   WorkerListResponse,
   WorkerResponse,
   WorkerRotateResponse,
+  AdminUser,
+  AdminUserListResponse,
+  PublicStatusResponse,
+  SecurityAuditResponse,
+  DriveConnectResponse,
+  DriveFileListResponse,
+  DriveImportListResponse,
+  DriveImportResponse,
+  DriveStatus,
 } from '@/lib/types';
 
 const API_BASE = '/api/v1';
@@ -1181,9 +1190,66 @@ export const importsApi = {
 
 export const systemApi = {
   health: () => request<HealthResponse>('/health'),
+  status: () => request<PublicStatusResponse>('/status'),
   hardware: (signal?: AbortSignal) => request<HardwareResponse>('/system/hardware', { signal }),
   diagnostics: (signal?: AbortSignal) =>
     request<DiagnosticsResponse>('/system/diagnostics', { signal }),
+  security: (signal?: AbortSignal) =>
+    request<SecurityAuditResponse>('/system/security', { signal }),
+};
+
+export const adminApi = {
+  users: (signal?: AbortSignal) =>
+    request<AdminUserListResponse>('/admin/users', { signal }),
+  updateRole: (userId: string, role: 'user' | 'admin') =>
+    request<AdminUser>(`/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+};
+
+export interface DriveFilesParams {
+  folder_id?: string;
+  search?: string;
+  kind?: 'all' | 'folder' | 'model' | 'tokenizer' | 'config';
+  page_token?: string;
+  signal?: AbortSignal;
+}
+
+export interface DriveImportInput {
+  file_id: string;
+  project_id?: string;
+  model_name?: string;
+  model_identifier?: string;
+  model_series?: string;
+  version?: string;
+  description?: string;
+}
+
+export const driveApi = {
+  status: (signal?: AbortSignal) => request<DriveStatus>('/integrations/google-drive/status', { signal }),
+  connect: () =>
+    request<DriveConnectResponse>('/integrations/google-drive/connect', { method: 'POST' }),
+  disconnect: () =>
+    request<DriveStatus>('/integrations/google-drive/disconnect', { method: 'POST' }),
+  files: (params: DriveFilesParams = {}) => {
+    const suffix = queryString({
+      folder_id: params.folder_id,
+      search: params.search,
+      kind: params.kind && params.kind !== 'all' ? params.kind : undefined,
+      page_token: params.page_token,
+    });
+    return request<DriveFileListResponse>(`/integrations/google-drive/files${suffix}`, {
+      signal: params.signal,
+    });
+  },
+  imports: (signal?: AbortSignal) =>
+    request<DriveImportListResponse>('/integrations/google-drive/imports', { signal }),
+  importFile: (input: DriveImportInput) =>
+    request<DriveImportResponse>('/integrations/google-drive/import', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 };
 
 export type { RegisteredModel };

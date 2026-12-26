@@ -43,6 +43,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "allow_insecure_http": settings.allow_insecure_http,
             },
         )
+        if settings.allow_insecure_http and not settings.public_app_url.lower().startswith(
+            "https://"
+        ):
+            logger.warning(
+                "insecure_http_enabled detail=%s",
+                "Plain HTTP is active. Do not enter real credentials on a public network "
+                "until HTTPS is configured.",
+            )
         yield
 
     docs_url = f"{settings.api_prefix}/docs" if settings.expose_docs else None

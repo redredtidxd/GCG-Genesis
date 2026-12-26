@@ -1,5 +1,15 @@
 # GCG Genesis Security Review
 
+> **M5 update (2026-12-26).** Server hardware, diagnostics and the new security audit require an
+> admin or owner role in the backend (anonymous 401, regular user 403); user/role management is
+> owner-only. The public `/health` payload no longer exposes the database dialect and `/status`
+> returns only availability, service and public version. `/system/security` diagnoses HTTPS, Secure
+> cookies, docs exposure, admin endpoint protection, sensitive exposure and production settings; an
+> HTTP deployment is never reported as fully secure. Google Drive uses OAuth 2.0 with the minimal
+> `drive.file` scope, PKCE S256, hashed single-use state and Fernet-encrypted tokens at rest. See
+> `docs/SECURITY_AUDIT.md` for the repository secret audit and `docs/DEPLOYMENT.md` for HTTP/HTTPS
+> and Google Drive setup.
+
 > **v0.9.0 update (2026-12-26).** Accounts now add open registration (configurable),
 > password recovery and email verification with one-time hashed tokens, SMTP delivery
 > (production rejects console mode), active-session listing/revocation, JSON data export,

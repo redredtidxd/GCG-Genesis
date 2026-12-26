@@ -197,6 +197,8 @@ URL_HOST="$("${PYTHON_BIN}" -c 'import sys, urllib.parse; print(urllib.parse.url
 ALLOWED_HOSTS="$(printf '%s\n' "${PUBLIC_HOST}" "${URL_HOST}" "127.0.0.1" "localhost" | sed '/^$/d' | awk '!seen[$0]++' | paste -sd, -)"
 ALLOWED_ORIGINS="$(printf '%s\n' "${PUBLIC_URL}" "http://127.0.0.1:${PORT}" "http://localhost:${PORT}" | awk '!seen[$0]++' | paste -sd, -)"
 
+INTEGRATION_KEY="$("${PYTHON_BIN}" -c 'import secrets; print(secrets.token_urlsafe(48))')"
+
 if [[ ! -f "${ENV_FILE}" ]]; then
   echo "[4/9] Creando ${ENV_FILE} (PostgreSQL, HTTP por IP, sin dominio)"
   umask 027
@@ -214,6 +216,12 @@ GENESIS_AUTO_MIGRATE=false
 GENESIS_ARTIFACT_ROOT=${DATA_DIR}/artifacts
 GENESIS_FRONTEND_DIR=${APP_DIR}/frontend/dist
 GENESIS_EXPOSE_DOCS=false
+# Google Drive (OAuth 2.0, scope drive.file). Rellena client id/secret si usas Drive.
+GENESIS_GOOGLE_OAUTH_CLIENT_ID=
+GENESIS_GOOGLE_OAUTH_CLIENT_SECRET=
+GENESIS_GOOGLE_DRIVE_REDIRECT_URI=
+# Clave aleatoria para cifrar tokens OAuth guardados en la base de datos.
+GENESIS_INTEGRATION_ENCRYPTION_KEY=${INTEGRATION_KEY}
 GENESIS_REGISTRATION_ENABLED=true
 GENESIS_EMAIL_DELIVERY=disabled
 GENESIS_SMTP_HOST=
@@ -231,6 +239,10 @@ EOF
   chmod 640 "${ENV_FILE}"
 else
   echo "[4/9] Conservando ${ENV_FILE} existente (no se sobrescriben secretos ni configuración)"
+  if ! grep -q '^GENESIS_INTEGRATION_ENCRYPTION_KEY=' "${ENV_FILE}"; then
+    printf 'GENESIS_INTEGRATION_ENCRYPTION_KEY=%s\n' "${INTEGRATION_KEY}" >> "${ENV_FILE}"
+    echo "Añadida GENESIS_INTEGRATION_ENCRYPTION_KEY a ${ENV_FILE} (cifra tokens OAuth de Google Drive)."
+  fi
 fi
 
 echo "[5/9] Preparando entorno virtual Python ${PYTHON_VERSION} e instalando dependencias (worker, PyTorch CPU)"
@@ -278,7 +290,7 @@ echo "Entorno virtual: ${VENV_PY} (Python $("${VENV_PY}" -c 'import sys; print(s
 "${VENV_PY}" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 "${VENV_PY}" -m pip install ".[worker]"
 "${VENV_PY}" -m pip check
-"${VENV_PY}" -c 'import sys, fastapi, alembic, psycopg, torch, tokenizers, safetensors, numpy; assert sys.version_info >= (3, 11), sys.version; print("Dependencias OK con Python " + sys.version.split()[0] + " (" + sys.executable + ")")'
+"${VENV_PY}" -c 'import sys, fastapi, alembic, psycopg, httpx, cryptography, torch, tokenizers, safetensors, numpy; assert sys.version_info >= (3, 11), sys.version; print("Dependencias OK con Python " + sys.version.split()[0] + " (" + sys.executable + ")")'
 
 echo "[6/9] Compilando la interfaz web"
 cd "${APP_DIR}/frontend"
@@ -325,9 +337,9 @@ if ! "${PYTHON_BIN}" -c 'import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 if data.get("status") != "ok":
     raise SystemExit("status != ok: %r" % (data,))
-if data.get("database_dialect") != "postgresql":
-    raise SystemExit("database_dialect != postgresql: %r" % (data,))
-print("Salud OK: Genesis %s · BD %s" % (data.get("version", "?"), data.get("database_dialect")))
+if data.get("status") != "ok" or data.get("database") != "ok":
+    raise SystemExit("health != ok: %r" % (data,))
+print("Salud OK: Genesis %s" % data.get("version", "?"))
 ' /tmp/genesis-health.json; then
   echo "ERROR: /api/v1/health no confirma Genesis sano con PostgreSQL." >&2
   cat /tmp/genesis-health.json >&2 || true
@@ -375,4 +387,6 @@ Notas:
     bash ${APP_DIR}/deploy/scripts/backup.sh /var/backups/genesis
 - No hay HTTPS porque no hay dominio. En una red no confiable, usa VPN o añade
   dominio y TLS, y activa GENESIS_COOKIE_SECURE=true.
+- Aviso: HTTP no es adecuado para introducir credenciales en una conexion publica.
+  Genesis avisa de esto en Setup & System > Diagnostico de seguridad (solo admin).
 EOF

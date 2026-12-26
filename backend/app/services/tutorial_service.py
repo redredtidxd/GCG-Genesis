@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, field_error
 from app.core.utils import new_id, utcnow
 from app.models.dataset import Dataset, DatasetVersion
+from app.models.google_drive import GoogleDriveConnection
 from app.models.model import ModelVersion, RegisteredModel
 from app.models.project import Project
 from app.models.tutorial import TutorialProgress
@@ -49,6 +50,13 @@ LESSON_REQUIREMENTS: dict[str, str | None] = {
     "remote-linux-servers": None,
     "gcg-compute-connector": None,
     "connection-states-and-permissions": None,
+    # Security and integrations (M5)
+    "security-roles-and-access": None,
+    "http-https-production-security": None,
+    "connecting-google-drive": None,
+    "browsing-and-searching-google-drive": "google_drive",
+    "importing-models-from-google-drive": "google_drive",
+    "understanding-model-formats": None,
 }
 
 PLANNED_LESSON_IDS = frozenset(
@@ -78,6 +86,7 @@ REQUIREMENT_MESSAGES: dict[str, str] = {
     "dataset": "Create at least one dataset in Dataset Manager first.",
     "dataset_version": "Import at least one dataset version in Dataset Manager first.",
     "dataset_split": "Create a train, validation, and test split for a dataset version first.",
+    "google_drive": "Connect a Google Drive account in the Google Drive page first.",
 }
 
 
@@ -126,6 +135,13 @@ def read_requirements(db: Session, owner_id: str) -> TutorialRequirementState:
             select(func.count(DatasetVersion.id)).where(
                 DatasetVersion.dataset_id.in_(dataset_ids),
                 DatasetVersion.split_manifest.is_not(None),
+            ),
+        )
+        > 0,
+        google_drive=_count(
+            db,
+            select(func.count(GoogleDriveConnection.id)).where(
+                GoogleDriveConnection.owner_id == owner_id
             ),
         )
         > 0,

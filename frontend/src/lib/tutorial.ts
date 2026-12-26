@@ -4,6 +4,7 @@ export type TutorialCategoryId =
   | 'datasets'
   | 'training'
   | 'compute'
+  | 'integrations'
   | 'experiments-checkpoints';
 
 export type TutorialDifficulty = 'beginner' | 'intermediate' | 'advanced';
@@ -14,7 +15,8 @@ export type TutorialRequirement =
   | 'model_version'
   | 'dataset'
   | 'dataset_version'
-  | 'dataset_split';
+  | 'dataset_split'
+  | 'google_drive';
 
 export interface TutorialSection {
   heading: string;
@@ -81,6 +83,11 @@ export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
     description: 'GPU connections, GPU Watcher monitoring, and permissions.',
   },
   {
+    id: 'integrations',
+    label: 'Security & Integrations',
+    description: 'Roles, HTTP vs HTTPS, Google Drive connection, and model file formats.',
+  },
+  {
     id: 'experiments-checkpoints',
     label: 'Experiments & Checkpoints',
     description: 'Planned lessons for runs, comparisons, and recovery.',
@@ -100,6 +107,7 @@ export const REQUIREMENT_LABELS: Record<TutorialRequirement, string> = {
   dataset: 'Create at least one dataset.',
   dataset_version: 'Import at least one dataset version.',
   dataset_split: 'Create at least one dataset split.',
+  google_drive: 'Connect a Google Drive account first.',
 };
 
 export const REQUIREMENT_SHORT_LABELS: Record<TutorialRequirement, string> = {
@@ -109,6 +117,7 @@ export const REQUIREMENT_SHORT_LABELS: Record<TutorialRequirement, string> = {
   dataset: 'Needs a dataset',
   dataset_version: 'Needs a dataset version',
   dataset_split: 'Needs a dataset split',
+  google_drive: 'Needs Google Drive',
 };
 
 const CATEGORY_ORDER: TutorialCategoryId[] = [
@@ -117,6 +126,7 @@ const CATEGORY_ORDER: TutorialCategoryId[] = [
   'datasets',
   'training',
   'compute',
+  'integrations',
   'experiments-checkpoints',
 ];
 
@@ -1224,6 +1234,188 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Security & Integrations (M5)
+  // -------------------------------------------------------------------------
+  {
+    id: 'security-roles-and-access',
+    category: 'integrations',
+    title: 'Roles, permissions and server information',
+    summary: 'How Genesis separates public status, regular users, administrators and the workspace owner.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/system',
+    appLabel: 'Open Setup & System',
+    keywords: ['security', 'roles', 'permissions', 'admin', 'owner', 'hardware', 'privacy'],
+    sections: [
+      {
+        heading: 'Four access levels',
+        steps: [
+          'Public: no session. Only service availability and the public app version are visible.',
+          'User: any signed-in account. It works with its own projects, models and datasets.',
+          'Administrator: an admin or the owner. It can read server hardware, diagnostics and the security audit.',
+          'Owner: the first account. It can also promote accounts to administrator or return them to user.',
+        ],
+      },
+      {
+        heading: 'Protected server information',
+        body: [
+          'Hostname, kernel, CPU, RAM, disk, PyTorch, CUDA, GPU, logs and configuration are available only through admin/owner endpoints. Hidden buttons are not the protection: the API returns 401 for anonymous requests and 403 for regular users.',
+          'The owner manages roles in Settings > Accounts and roles. Every role change is written to the audit log.',
+        ],
+        note: 'Never share real credentials over plain HTTP on a public network. See the HTTP vs HTTPS lesson.',
+      },
+    ],
+  },
+  {
+    id: 'http-https-production-security',
+    category: 'integrations',
+    title: 'HTTP vs HTTPS in production',
+    summary: 'Why HTTP by IP is not fully secure and how to enable HTTPS without breaking sessions.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/system',
+    appLabel: 'Check security diagnosis',
+    keywords: ['https', 'http', 'cookies', 'secure', 'tls', 'x-forwarded', 'production', 'docs'],
+    sections: [
+      {
+        heading: 'What the diagnosis checks',
+        body: [
+          'Setup & System > Production security diagnosis checks whether HTTPS is active, whether cookies are Secure, whether API docs are exposed, whether admin endpoints need authorization, and whether production settings are consistent.',
+          'A deployment that still uses HTTP is never marked fully secure. Genesis shows a clear warning because credentials travel in clear text on a public network.',
+        ],
+      },
+      {
+        heading: 'Moving to HTTPS safely',
+        steps: [
+          'Point a domain at the server and put a TLS reverse proxy (for example Caddy) in front of port 8090.',
+          'Set GENESIS_PUBLIC_APP_URL to https://your-domain and add the domain to GENESIS_ALLOWED_HOSTS and GENESIS_ALLOWED_ORIGINS.',
+          'Set GENESIS_COOKIE_SECURE=true and GENESIS_ALLOW_INSECURE_HTTP=false only after HTTPS works.',
+          'Keep GENESIS_EXPOSE_DOCS=false. Do not disable CSRF, SameSite or session checks.',
+          'Restart genesis-api and re-run the security diagnosis. It should show HTTPS active and Secure cookies on.',
+        ],
+        note: 'Turning on Secure cookies while the site is still HTTP prevents browsers from sending the session cookie, so sign-in fails.',
+      },
+    ],
+  },
+  {
+    id: 'connecting-google-drive',
+    category: 'integrations',
+    title: 'Connecting Google Drive',
+    summary: 'Link a Google account with OAuth 2.0 and the minimal drive.file scope.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/google-drive',
+    appLabel: 'Open Google Drive',
+    keywords: ['google drive', 'oauth', 'drive.file', 'connect', 'disconnect', 'tokens'],
+    sections: [
+      {
+        heading: 'Minimal permission',
+        body: [
+          'Genesis requests drive.file plus your basic Google profile email. It does not ask for full Drive access: only files you select or open with Genesis become visible to it.',
+          'Tokens are encrypted at rest with GENESIS_INTEGRATION_ENCRYPTION_KEY and the OAuth state expires after 10 minutes.',
+        ],
+      },
+      {
+        heading: 'Connect and disconnect',
+        steps: [
+          'Open Google Drive from the sidebar and select Connect Google Drive.',
+          'Sign in to Google and approve the requested permission. You return to Genesis with the account connected.',
+          'Disconnect at any time. Genesis revokes the tokens at Google and removes them from the database.',
+        ],
+        note: 'Google only accepts HTTPS callback URLs for public hosts. On a plain HTTP IP deployment, configure a domain with TLS first. The page shows the exact redirect URI to register in Google Cloud Console.',
+      },
+    ],
+  },
+  {
+    id: 'browsing-and-searching-google-drive',
+    category: 'integrations',
+    title: 'Browsing and searching Google Drive',
+    summary: 'Navigate folders, filter model files, search by name, and read import status.',
+    difficulty: 'beginner',
+    status: 'available',
+    requirement: 'google_drive',
+    appPath: '/google-drive',
+    appLabel: 'Open Google Drive',
+    keywords: ['drive', 'folders', 'search', 'filter', 'formats', 'import status', 'refresh'],
+    sections: [
+      {
+        heading: 'The Drive explorer',
+        steps: [
+          'Open a folder to navigate inside it. The breadcrumb returns to My Drive or any parent folder.',
+          'Use the search box to search authorized files by name across your Drive.',
+          'Use the filter to show only folders, model weights, tokenizers or configs.',
+          'Each row shows name, format, size, modified date and import status.',
+          'Select Refresh to update the list after changing files in Drive.',
+        ],
+      },
+      {
+        heading: 'Import status',
+        body: [
+          'Not imported means the file has no Genesis record yet. Imported means it was downloaded into artifact storage or registered as a model. Failed shows the last error in Recent Drive imports.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'importing-models-from-google-drive',
+    category: 'integrations',
+    title: 'Importing models from Google Drive',
+    summary: 'Download weight files, tokenizers and configs, or register a Genesis model config in Model Studio.',
+    difficulty: 'intermediate',
+    status: 'available',
+    requirement: 'google_drive',
+    appPath: '/google-drive',
+    appLabel: 'Open Google Drive',
+    keywords: ['import', 'google drive', 'model', 'config', 'artifact', 'project', 'sha256'],
+    sections: [
+      {
+        heading: 'What import does',
+        steps: [
+          'Choose the target project in the explorer toolbar if the file is a Genesis model config.',
+          'Select Import on a model file row. Genesis downloads the file over the Google Drive API and stores it in the content-addressed artifact store with its SHA-256.',
+          'If the JSON file is a genesis.model.v1 export and a project is selected, Genesis also creates the model and its first version in Model Studio.',
+          'Review Recent Drive imports for the stored resource, format and any error.',
+        ],
+        note: 'Weight files are stored as owner-scoped artifacts. Genesis does not load them into training automatically. Files over the configured import limit are rejected.',
+      },
+      {
+        heading: 'Re-importing',
+        body: [
+          'An already imported Drive file returns its existing import record. To import a different version, update the file name or remove the previous import record, then refresh and import again.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'understanding-model-formats',
+    category: 'integrations',
+    title: 'Understanding model file formats',
+    summary: 'What .safetensors, .bin, .pt, .pth, .gguf, .onnx and .json files usually contain.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/model-studio',
+    appLabel: 'Open Model Studio',
+    keywords: ['safetensors', 'bin', 'pt', 'pth', 'gguf', 'onnx', 'json', 'tokenizer', 'format'],
+    sections: [
+      {
+        heading: 'Weight formats',
+        steps: [
+          'safetensors: safe tensor container used by many open models. It does not execute code when read.',
+          'bin and pt/pth: PyTorch checkpoints or state dicts. They may require trusted code before loading.',
+          'gguf: quantized inference files used by llama.cpp and compatible runtimes.',
+          'onnx: portable computation graph with weights used by ONNX runtimes.',
+        ],
+      },
+      {
+        heading: 'Configuration and tokenizer files',
+        body: [
+          'JSON files hold tokenizer definitions, model configuration or Genesis model exports. Genesis detects tokenizer.json, tokenizer_config.json, special_tokens_map.json, vocab.json, config.json and generic .json configs.',
+          'Pair a tokenizer with the matching model version when both are available. Imported files are kept unchanged and identified by SHA-256.',
+        ],
+      },
+    ],
+  },
 ];
 
 export const LEARNING_PATH: LearningPathStep[] = [
@@ -1305,6 +1497,14 @@ export const LEARNING_PATH: LearningPathStep[] = [
     lessonId: 'latest-and-best-checkpoints',
     appPath: '/checkpoints',
     plannedPhase: 3,
+  },
+  {
+    step: 11,
+    title: 'Import models from Google Drive',
+    description: 'Connect Google Drive and bring model files into Genesis storage.',
+    lessonId: 'importing-models-from-google-drive',
+    appPath: '/google-drive',
+    requirement: 'google_drive',
   },
 ];
 

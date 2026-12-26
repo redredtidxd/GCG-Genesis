@@ -6,6 +6,7 @@ import {
   Check,
   Circle,
   Clock,
+  Cloud,
   Compass,
   Database,
   FlaskConical,
@@ -52,6 +53,7 @@ const CATEGORY_ICONS: Record<TutorialCategoryId, LucideIcon> = {
   datasets: Database,
   training: Workflow,
   compute: FlaskConical,
+  integrations: Cloud,
   'experiments-checkpoints': FlaskConical,
 };
 

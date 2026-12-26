@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import __version__
 from app.api.deps import DbSession
 from app.core.errors import AppError
-from app.schemas.overview import HealthResponse
+from app.schemas.overview import HealthResponse, PublicStatusResponse
 
 router = APIRouter(tags=["System"])
 
@@ -21,11 +21,23 @@ def read_health(db: DbSession) -> HealthResponse:
             message="The database is not available.",
         ) from None
 
-    dialect = db.get_bind().dialect.name
     return HealthResponse(
         status="ok",
         service="gcg-genesis-api",
         version=__version__,
         database="ok",
-        database_dialect=dialect,
+    )
+
+
+@router.get(
+    "/status",
+    response_model=PublicStatusResponse,
+    summary="Public service availability without internal server details",
+)
+def read_public_status() -> PublicStatusResponse:
+    return PublicStatusResponse(
+        status="ok",
+        available=True,
+        service="gcg-genesis-api",
+        version=__version__,
     )

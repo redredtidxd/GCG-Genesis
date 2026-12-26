@@ -150,6 +150,28 @@ export interface DiagnosticsResponse {
   checks: DiagnosticCheck[];
 }
 
+export interface PublicStatusResponse {
+  status: 'ok';
+  available: boolean;
+  service: string;
+  version: string;
+}
+
+export interface SecurityAuditResponse {
+  generated_at: string;
+  version: string;
+  environment: string;
+  overall: 'ok' | 'warning' | 'error';
+  secure: boolean;
+  https_enabled: boolean;
+  cookie_secure: boolean;
+  docs_exposed: boolean;
+  insecure_http_allowed: boolean;
+  public_url_scheme: string;
+  warnings: string[];
+  checks: DiagnosticCheck[];
+}
+
 export interface DashboardCounts {
   projects_total: number;
   projects_active: number;
@@ -1268,7 +1290,8 @@ export type TutorialRequirementKey =
   | 'model_version'
   | 'dataset'
   | 'dataset_version'
-  | 'dataset_split';
+  | 'dataset_split'
+  | 'google_drive';
 
 export interface TutorialProgressItem {
   lesson_id: string;
@@ -2179,4 +2202,88 @@ export interface UnexusProjectView {
   architecture: ImportArchitecturePreview | null;
   tokenizer: ImportTokenizerPreview | null;
   limitations: string[];
+}
+
+// ---------------------------------------------------------------------------
+// M5: Administration and Google Drive integration
+// ---------------------------------------------------------------------------
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  email_verified: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AdminUserListResponse {
+  items: AdminUser[];
+  total: number;
+}
+
+export type DriveItemKind = 'folder' | 'model' | 'tokenizer' | 'config' | 'other';
+export type DriveImportStatus = 'not_imported' | 'imported' | 'failed';
+
+export interface DriveStatus {
+  configured: boolean;
+  connected: boolean;
+  account_email: string | null;
+  scope: string | null;
+  redirect_uri: string;
+  redirect_uri_https: boolean;
+  https_required: boolean;
+  missing_config: string[];
+  hint: string | null;
+  connected_at: string | null;
+}
+
+export interface DriveConnectResponse {
+  authorization_url: string;
+  expires_in_minutes: number;
+  scope: string;
+}
+
+export interface DriveFileItem {
+  id: string;
+  name: string;
+  kind: DriveItemKind;
+  format: string;
+  mime_type: string;
+  size_bytes: number | null;
+  modified_time: string | null;
+  is_folder: boolean;
+  import_status: DriveImportStatus;
+  import_id: string | null;
+  imported_resource_type: string | null;
+  imported_resource_id: string | null;
+}
+
+export interface DriveFileListResponse {
+  items: DriveFileItem[];
+  folder_id: string | null;
+  next_page_token: string | null;
+  supported_formats: string[];
+  total: number;
+}
+
+export interface DriveImportResponse {
+  id: string;
+  drive_file_id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number | null;
+  model_format: string;
+  status: 'imported' | 'failed';
+  resource_type: string | null;
+  resource_id: string | null;
+  artifact_sha256: string | null;
+  message: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DriveImportListResponse {
+  items: DriveImportResponse[];
+  total: number;
 }

@@ -19,8 +19,19 @@ unless `GENESIS_EXPOSE_DOCS=true`.
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` | none | Real health: service, version, database status |
-| GET | `/system/hardware` | session | Real local hardware: CPU, RAM, disk, PyTorch, CUDA, GPUs, capabilities |
-| GET | `/system/diagnostics` | session | Real configuration checks: database, storage, local hardware, email, registration, workers, compute, security |
+| GET | `/status` | public | Minimal public service status: available, service, version |
+| GET | `/system/hardware` | admin/owner | Real local hardware: CPU, RAM, disk, PyTorch, CUDA, GPUs, capabilities |
+| GET | `/system/diagnostics` | admin/owner | Real configuration checks: database, storage, local hardware, email, registration, workers, compute, security |
+| GET | `/system/security` | admin/owner | Production security diagnosis: HTTPS, Secure cookies, docs exposure, admin endpoints, sensitive exposure, production config, CSRF/session controls |
+| GET | `/admin/users` | owner | List accounts and roles |
+| PATCH | `/admin/users/{id}/role` | owner + CSRF | Set an account role to `user` or `admin` (owner role cannot be reassigned) |
+| GET | `/integrations/google-drive/status` | session | Drive OAuth configuration, redirect URI, HTTPS requirement, connection state |
+| POST | `/integrations/google-drive/connect` | session + CSRF | Create OAuth authorization URL (PKCE, `drive.file` scope) |
+| GET | `/integrations/google-drive/callback` | session | OAuth callback; redirects to `/google-drive?connected=1` or `?drive_error=<code>` |
+| POST | `/integrations/google-drive/disconnect` | session + CSRF | Revoke tokens and delete stored credentials |
+| GET | `/integrations/google-drive/files` | session | Browse folders, search, filter by kind, read format and import status |
+| GET | `/integrations/google-drive/imports` | session | List Drive import records and Genesis resources |
+| POST | `/integrations/google-drive/import` | session + CSRF | Download a Drive model file into artifact storage or import a `genesis.model.v1` JSON into Model Studio |
 
 ## Accounts and auth
 

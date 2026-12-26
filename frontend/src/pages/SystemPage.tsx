@@ -7,6 +7,7 @@ import {
   Cpu,
   HardDrive,
   Info,
+  Lock,
   MemoryStick,
   RefreshCw,
   Server,
@@ -21,10 +22,17 @@ import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useAuth } from '@/context/AuthContext';
 import { ApiError, systemApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import type { DiagnosticCheck, DiagnosticsResponse, HardwareResponse } from '@/lib/types';
+import type {
+  DiagnosticCheck,
+  DiagnosticsResponse,
+  HardwareResponse,
+  PublicStatusResponse,
+  SecurityAuditResponse,
+} from '@/lib/types';
 
 const ONBOARDING_KEY = 'genesis.setup.v09.complete';
 
@@ -178,8 +186,14 @@ function buildOnboardingSteps(
 }
 
 export function SystemPage() {
+  const { user } = useAuth();
+  const normalizedRole = user?.role === 'member' ? 'user' : user?.role;
+  const isAdmin = normalizedRole === 'admin' || normalizedRole === 'owner';
+
   const [hardware, setHardware] = useState<HardwareResponse | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsResponse | null>(null);
+  const [security, setSecurity] = useState<SecurityAuditResponse | null>(null);
+  const [publicStatus, setPublicStatus] = useState<PublicStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -191,15 +205,29 @@ export function SystemPage() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    Promise.all([
-      systemApi.hardware(controller.signal),
-      systemApi.diagnostics(controller.signal),
-    ])
-      .then(([hardwareResponse, diagnosticsResponse]) => {
-        if (controller.signal.aborted) return;
-        setHardware(hardwareResponse);
-        setDiagnostics(diagnosticsResponse);
-        setLoading(false);
+    const statusRequest = systemApi
+      .status()
+      .then((response) => {
+        if (!controller.signal.aborted) setPublicStatus(response);
+      })
+      .catch(() => undefined);
+
+    const adminRequest = isAdmin
+      ? Promise.all([
+          systemApi.hardware(controller.signal),
+          systemApi.diagnostics(controller.signal),
+          systemApi.security(controller.signal),
+        ]).then(([hardwareResponse, diagnosticsResponse, securityResponse]) => {
+          if (controller.signal.aborted) return;
+          setHardware(hardwareResponse);
+          setDiagnostics(diagnosticsResponse);
+          setSecurity(securityResponse);
+        })
+      : Promise.resolve();
+
+    Promise.all([statusRequest, adminRequest])
+      .then(() => {
+        if (!controller.signal.aborted) setLoading(false);
       })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === 'AbortError') return;
@@ -211,7 +239,7 @@ export function SystemPage() {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [reloadKey]);
+  }, [reloadKey, isAdmin]);
 
   const steps = buildOnboardingSteps(diagnostics, hardware);
   const requiredDone = steps.filter((step) => step.required).every((step) => step.verified);
@@ -235,7 +263,54 @@ export function SystemPage() {
         }
       />
 
-      {error ? (
+      {!isAdmin ? (
+        <div className="space-y-4">
+          <Alert variant="info">
+            <p className="flex items-start gap-2 text-[12px] leading-5">
+              <Lock size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              Server hardware, operating system, GPU, storage and diagnostic details are restricted
+              to administrators and the workspace owner. Regular accounts can use the workspace
+              normally and see only public service status.
+            </p>
+          </Alert>
+          <section className="panel overflow-hidden" aria-labelledby="public-status-heading">
+            <div className="border-b border-line px-5 py-4">
+              <h2 id="public-status-heading" className="text-[13px] font-medium text-ink">
+                Public service status
+              </h2>
+              <p className="mt-1 text-[12px] leading-5 text-muted">
+                Availability and public application version only. No VPS or configuration details.
+              </p>
+            </div>
+            <dl className="divide-y divide-line px-5">
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-[12px] text-faint">Availability</dt>
+                <dd>
+                  {publicStatus ? (
+                    <Badge tone={publicStatus.available ? 'success' : 'danger'}>
+                      {publicStatus.available ? 'Available' : 'Unavailable'}
+                    </Badge>
+                  ) : (
+                    <Badge tone="outline">Unknown</Badge>
+                  )}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-[12px] text-faint">Service</dt>
+                <dd className="font-mono text-[11.5px] text-subtle">
+                  {publicStatus?.service ?? 'gcg-genesis-api'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-[12px] text-faint">Public version</dt>
+                <dd className="font-mono text-[11.5px] text-subtle">
+                  {publicStatus?.version ?? '—'}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      ) : error ? (
         <ErrorState
           title="System checks failed to load"
           message={error}
@@ -378,6 +453,81 @@ export function SystemPage() {
               })}
             </ul>
           </section>
+
+          {security ? (
+            <section className="panel overflow-hidden" aria-labelledby="security-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+                <div>
+                  <h2 id="security-heading" className="text-[13px] font-medium text-ink">
+                    Production security diagnosis
+                  </h2>
+                  <p className="mt-1 text-[12px] leading-5 text-muted">
+                    Checks HTTPS, secure cookies, API docs exposure, admin endpoint protection, and
+                    production configuration. A deployment is never marked fully secure while it
+                    uses HTTP.
+                  </p>
+                </div>
+                <Badge tone={security.secure ? 'success' : security.overall === 'error' ? 'danger' : 'warning'}>
+                  {security.secure ? 'Fully secure' : 'Not fully secure'}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+                <Badge tone={security.https_enabled ? 'success' : 'warning'}>
+                  HTTPS {security.https_enabled ? 'active' : 'not active'}
+                </Badge>
+                <Badge tone={security.cookie_secure ? 'success' : 'outline'}>
+                  Secure cookies {security.cookie_secure ? 'on' : 'off'}
+                </Badge>
+                <Badge tone={security.docs_exposed ? 'danger' : 'success'}>
+                  API docs {security.docs_exposed ? 'exposed' : 'hidden'}
+                </Badge>
+                <Badge tone="outline">Environment: {security.environment}</Badge>
+              </div>
+              {security.warnings.length > 0 ? (
+                <div className="space-y-2 border-b border-line px-5 py-4">
+                  {!security.https_enabled ? (
+                    <Alert variant="warning">
+                      <p className="font-medium">
+                        HTTP is not adequate for entering credentials on a public network.
+                      </p>
+                      <p className="mt-1">
+                        Use a VPN now, or add a domain and TLS certificate, then set{' '}
+                        <code className="font-mono text-[11px]">GENESIS_COOKIE_SECURE=true</code>,{' '}
+                        <code className="font-mono text-[11px]">GENESIS_ALLOW_INSECURE_HTTP=false</code>{' '}
+                        and an HTTPS <code className="font-mono text-[11px]">GENESIS_PUBLIC_APP_URL</code>.
+                      </p>
+                    </Alert>
+                  ) : null}
+                  {security.warnings.map((warning) => (
+                    <p key={warning} className="text-[11.5px] leading-5 text-muted">
+                      {warning}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              <ul className="divide-y divide-line">
+                {security.checks.map((check) => {
+                  const meta = CHECK_META[check.status];
+                  const Icon = meta.icon;
+                  return (
+                    <li key={check.key} className="flex flex-col gap-1.5 px-5 py-3.5 sm:flex-row sm:items-start sm:gap-3">
+                      <Icon size={16} className={cn('mt-0.5 shrink-0', meta.className)} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[12.5px] font-medium text-ink">{check.label}</span>
+                          <Badge tone={meta.tone}>{meta.label}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-[12px] leading-5 text-muted">{check.detail}</p>
+                        {check.action ? (
+                          <p className="mt-1 text-[11.5px] leading-5 text-faint">{check.action}</p>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="panel overflow-hidden" aria-labelledby="hardware-heading">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">

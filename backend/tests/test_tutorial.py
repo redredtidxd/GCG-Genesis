@@ -16,6 +16,7 @@ EMPTY_REQUIREMENTS = {
     "dataset": False,
     "dataset_version": False,
     "dataset_split": False,
+    "google_drive": False,
 }
 
 
@@ -122,6 +123,7 @@ def test_requirement_lessons_require_real_workspace_state(client, owner):
         "dataset": True,
         "dataset_version": True,
         "dataset_split": False,
+        "google_drive": False,
     }
 
     split_blocked = client.put(

@@ -5,6 +5,8 @@ import {
   Blocks,
   Braces,
   CircleHelp,
+  Cloud,
+  Compass,
   Cpu,
   Database,
   Download,
@@ -50,6 +52,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { to: '/tokenizers', label: 'Tokenizers', icon: Braces },
       { to: '/training', label: 'Training Center', icon: Workflow },
       { to: '/imports', label: 'Import Manager', icon: Download },
+      { to: '/google-drive', label: 'Google Drive', icon: Cloud },
       { to: '/unexus', label: 'uNexus Project', icon: Layers },
     ],
   },
@@ -68,7 +71,10 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
   {
     label: 'Learn',
-    items: [{ to: '/help', label: 'Help Center', icon: CircleHelp }],
+    items: [
+      { to: '/tutorial', label: 'Guided Tutorial', icon: Compass },
+      { to: '/help', label: 'Help Center', icon: CircleHelp },
+    ],
   },
 ];
 

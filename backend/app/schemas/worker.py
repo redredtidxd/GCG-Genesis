@@ -22,6 +22,7 @@ class WorkerGpuInfo(BaseModel):
     utilization_percent: float | None = Field(default=None, ge=0, le=100)
     temperature_c: float | None = Field(default=None, ge=-40, le=150)
     cuda_capability: str | None = Field(default=None, max_length=32)
+    driver_version: str | None = Field(default=None, max_length=32)
     available: bool = False
 
     @model_validator(mode="after")
@@ -158,6 +159,8 @@ class WorkerCreate(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     display_name: str = Field(min_length=1, max_length=120)
     environment: WorkerEnvironment = "local"
+    description: str = Field(default="", max_length=300)
+    tags: list[str] = Field(default_factory=list, max_length=10)
 
     @field_validator("name")
     @classmethod
@@ -171,6 +174,25 @@ class WorkerCreate(BaseModel):
     @classmethod
     def clean_display(cls, value: str) -> str:
         return value.strip()
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            tag = str(item).strip()
+            if not tag:
+                continue
+            if len(tag) > 24 or not all(ch.isalnum() or ch in "_.-" for ch in tag):
+                raise ValueError("Each tag must be 1-24 characters: letters, digits, '_', '-' or '.'.")
+            if tag not in cleaned:
+                cleaned.append(tag)
+        return cleaned
 
 
 class WorkerEnrollmentResponse(BaseModel):
@@ -203,7 +225,7 @@ class WorkerHeartbeatRequest(BaseModel):
 
     utilization: WorkerUtilizationPayload
     current_job_id: str | None = Field(default=None, max_length=64)
-    current_task_kind: Literal["training", "evaluation"] | None = None
+    current_task_kind: Literal["training", "evaluation", "remote_job"] | None = None
 
     @model_validator(mode="after")
     def validate_job(self) -> "WorkerHeartbeatRequest":
@@ -237,6 +259,7 @@ class WorkerGpuResponse(BaseModel):
     utilization_percent: float | None = None
     temperature_c: float | None = None
     cuda_capability: str | None = None
+    driver_version: str | None = None
     available: bool = False
 
 
@@ -291,9 +314,12 @@ class WorkerResponse(BaseModel):
     display_name: str
     environment: WorkerEnvironment
     status: WorkerStatus
+    description: str = ""
+    tags: list[str] = Field(default_factory=list)
     enabled: bool
     maintenance_mode: bool
     heartbeat_fresh: bool
+    enrollment_expires_at: UtcDatetime | None = None
     connection_status: str
     hardware: WorkerHardwareResponse
     capabilities: WorkerCapabilitiesResponse
@@ -363,3 +389,128 @@ class SchedulerQueueResponse(BaseModel):
     total: int
     online_workers: int
     policy: dict[str, Any]
+
+
+# ----------------------------------------------------------------------
+# M5.1 remote compute agent jobs, pairing and compatibility
+# ----------------------------------------------------------------------
+RemoteJobKind = Literal["hardware_test", "training_smoke"]
+RemoteJobStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
+
+
+class RemoteJobCreate(BaseModel):
+    """Owner request to send one bounded, isolated job to a remote agent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: RemoteJobKind = "hardware_test"
+    duration_seconds: int = Field(default=5, ge=1, le=60)
+    steps: int = Field(default=20, ge=1, le=200)
+    device: Literal["auto", "cpu", "cuda"] = "auto"
+
+
+class HardwareTestResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    test_passed: bool
+    duration_ms: float = Field(ge=0, le=600_000)
+    cpu_iterations: int = Field(ge=0, le=10_000_000_000)
+    sha256_sample: str = Field(min_length=64, max_length=64)
+    device: str = Field(min_length=1, max_length=24)
+    torch_used: bool = False
+    torch_version: str | None = Field(default=None, max_length=32)
+    gpu_name: str | None = Field(default=None, max_length=120)
+    memory_peak_mb: int | None = Field(default=None, ge=0, le=10_000_000)
+
+
+class TrainingSmokeResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    test_passed: bool
+    steps_completed: int = Field(ge=0, le=1000)
+    loss_start: float
+    loss_end: float
+    device: str = Field(min_length=1, max_length=24)
+    torch_version: str = Field(min_length=1, max_length=32)
+    duration_ms: float = Field(ge=0, le=600_000)
+    parameter_count: int | None = Field(default=None, ge=0, le=100_000_000_000)
+
+
+class RemoteJobProgressRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    progress: int = Field(ge=0, le=100)
+    message: str = Field(default="", max_length=200)
+
+
+class RemoteJobResultRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["completed", "failed", "cancelled"]
+    result: dict[str, Any] | None = None
+    error_code: str | None = Field(default=None, max_length=64)
+    error_message: str | None = Field(default=None, max_length=300)
+
+
+class RemoteJobResponse(BaseModel):
+    id: str
+    worker_id: str
+    kind: RemoteJobKind
+    status: RemoteJobStatus
+    progress: int
+    progress_message: str
+    result: dict[str, Any] | None
+    error_code: str | None
+    error_message: str | None
+    cancel_requested: bool
+    created_at: UtcDatetime
+    started_at: UtcDatetime | None
+    finished_at: UtcDatetime | None
+
+
+class RemoteJobListResponse(BaseModel):
+    items: list[RemoteJobResponse]
+    total: int
+
+
+class RemoteJobAssignment(BaseModel):
+    id: str
+    kind: RemoteJobKind
+    payload: dict[str, Any]
+    lease_expires_at: UtcDatetime
+
+
+class PairingCodeResponse(BaseModel):
+    worker_id: str
+    name: str
+    status: WorkerStatus
+    enrollment_token: str
+    enrollment_expires_at: UtcDatetime
+    message: str
+
+
+class WorkerCompatibilityItem(BaseModel):
+    worker_id: str
+    name: str
+    display_name: str
+    status: WorkerStatus
+    environment: WorkerEnvironment
+    online: bool
+    compatible: bool
+    reasons: list[str]
+    cpu_count: int | None
+    ram_total_mb: int | None
+    ram_free_mb: int | None
+    gpu_count: int
+    vram_total_mb: int | None
+    vram_free_mb: int | None
+    cuda_available: bool
+    torch_installed: bool
+    torch_version: str | None
+    worker_version: str | None
+    last_heartbeat_at: UtcDatetime | None
+
+
+class WorkerCompatibilityResponse(BaseModel):
+    items: list[WorkerCompatibilityItem]
+    total: int

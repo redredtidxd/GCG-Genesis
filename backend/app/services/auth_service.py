@@ -26,6 +26,7 @@ from app.models.audit import AuditEvent
 from app.models.checkpoint import Checkpoint
 from app.models.compute import ComputeEnvironment
 from app.models.dataset import Dataset, DatasetVersion
+from app.models.google_drive import GoogleDriveImport
 from app.models.model import ModelVersion, RegisteredModel
 from app.models.project import Project
 from app.models.source_import import ImportedResource, SourceImport
@@ -920,6 +921,7 @@ def export_account_data(db: Session, user: User) -> dict[str, Any]:
         "artifacts": _export_table(db, Artifact, user.id),
         "audit_events": _export_table(db, AuditEvent, user.id),
         "tutorial_progress": _export_table(db, TutorialProgress, user.id),
+        "google_drive_imports": _export_table(db, GoogleDriveImport, user.id),
         "sessions": [
             {
                 "id": session.id,

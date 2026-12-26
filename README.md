@@ -62,6 +62,27 @@ monitoring-only and never starts training jobs.
 
 ## What works in this build
 
+### M5 — Security, Google Drive and guided learning
+
+- **Role permissions in the backend** — public, authenticated user, administrator and owner.
+  Server hardware, diagnostics, security audit and user administration are admin/owner-only at the
+  API level (anonymous 401, regular user 403). Setup & System shows only public status to regular
+  users; the owner manages roles in Settings.
+- **Production HTTP/HTTPS diagnosis** — Setup & System > Production security diagnosis checks
+  HTTPS, Secure cookies, docs exposure, admin endpoint protection and sensitive data exposure. An
+  HTTP deployment is clearly marked **not fully secure**; HTTP is not adequate for credentials on a
+  public network. Genesis is ready for HTTPS via `GENESIS_PUBLIC_APP_URL=https://...`,
+  `GENESIS_COOKIE_SECURE=true` and `GENESIS_ALLOW_INSECURE_HTTP=false`.
+- **Google Drive** — OAuth 2.0 with minimal `drive.file` scope, encrypted tokens, folder browser,
+  name search, format/kind filters, size and date columns, import status, and model import to
+  artifact storage or Model Studio (`genesis.model.v1` JSON). Supports `.safetensors`, `.bin`,
+  `.pt`, `.pth`, `.gguf`, `.onnx`, `.json`, tokenizers and configs. Google requires an HTTPS
+  callback URL for public hosts; configure a domain/TLS or use localhost for development.
+- **Guided Tutorial** — `/tutorial` and `/tutorial/:lessonId` are linked in the sidebar with new
+  Security & Integrations lessons and a Drive import step.
+- **Secret audit** — `docs/SECURITY_AUDIT.md` records the repository and history audit: no real
+  secrets found, no history rewrite performed.
+
 ### Foundation (Phase 1)
 
 - **Accounts and sign-in (v0.9.0)** — first-run owner setup without manual database work,

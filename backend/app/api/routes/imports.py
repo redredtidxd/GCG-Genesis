@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import CsrfAuth, CurrentAuth, DbSession
+from app.api.deps import CsrfAuth, CurrentAuth, DbSession, SystemDiagnosticsAuth
 from app.schemas.source_import import (
     ImportedCheckpointResumeRequest,
     ImportedResourceListResponse,
@@ -21,9 +21,9 @@ router = APIRouter(prefix="/imports", tags=["uNexus Importer"])
 @router.get(
     "/source",
     response_model=SourceStatusResponse,
-    summary="Describe the configured read-only source directory without reading files",
+    summary="Admin only: describe the configured read-only source directory without reading files",
 )
-def get_import_source(auth: CurrentAuth) -> SourceStatusResponse:
+def get_import_source(auth: SystemDiagnosticsAuth) -> SourceStatusResponse:
     return source_import_service.source_status()
 
 
