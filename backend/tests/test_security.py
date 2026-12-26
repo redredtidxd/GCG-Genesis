@@ -11,6 +11,7 @@ def test_health_and_security_headers(client):
         "service": "gcg-genesis-api",
         "version": "0.9.0",
         "database": "ok",
+        "database_dialect": "sqlite",
     }
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"

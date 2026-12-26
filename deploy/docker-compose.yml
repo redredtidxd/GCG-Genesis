@@ -1,26 +1,50 @@
-# GCG Genesis v0.9.0 single-host stack: Caddy (HTTPS + static UI), API, worker.
+# GCG Genesis v0.9.0 stack: PostgreSQL + API/UI + worker. No domain or TLS required.
+# The API serves the built web UI and the API on the published port (default 8090).
+#
 # Usage:
-#   cp deploy/.env.production.example deploy/.env
-#   edit deploy/.env (set GENESIS_DOMAIN, secrets, SMTP)
+#   cat > deploy/.env <<EOF
+#   POSTGRES_PASSWORD=cambia-esta-clave-fuerte
+#   GENESIS_PUBLIC_URL=http://IP_DEL_SERVIDOR:8090
+#   GENESIS_ALLOWED_ORIGINS=http://IP_DEL_SERVIDOR:8090
+#   GENESIS_ALLOWED_HOSTS=IP_DEL_SERVIDOR,127.0.0.1,localhost
+#   EOF
 #   docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
-# This stack was NOT executed in the delivery environment because Docker is unavailable.
-# Replace the database URL with PostgreSQL before running more than one worker.
+#
+# Verified in the delivery environment: the backend and migrations were tested against
+# PostgreSQL; this Docker stack could not be built here because Docker is not installed.
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-genesis}
+      POSTGRES_USER: ${POSTGRES_USER:-genesis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - genesis-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-genesis} -d ${POSTGRES_DB:-genesis}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   genesis-api:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-      target: backend
+      target: api
     environment:
       GENESIS_ENVIRONMENT: production
-      GENESIS_DATABASE_URL: sqlite:////var/lib/genesis/genesis.db
+      GENESIS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-genesis}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-genesis}
       GENESIS_ARTIFACT_ROOT: /var/lib/genesis/artifacts
-      GENESIS_AUTO_MIGRATE: "true"
-      GENESIS_ALLOWED_ORIGINS: https://${GENESIS_DOMAIN}
-      GENESIS_ALLOWED_HOSTS: ${GENESIS_DOMAIN}
-      GENESIS_PUBLIC_APP_URL: https://${GENESIS_DOMAIN}
-      GENESIS_COOKIE_SECURE: "true"
+      GENESIS_FRONTEND_DIR: /app/frontend/dist
+      GENESIS_AUTO_MIGRATE: "false"
+      GENESIS_PUBLIC_APP_URL: ${GENESIS_PUBLIC_URL:-http://localhost:8090}
+      GENESIS_ALLOWED_ORIGINS: ${GENESIS_ALLOWED_ORIGINS:-http://localhost:8090}
+      GENESIS_ALLOWED_HOSTS: ${GENESIS_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      GENESIS_ALLOW_INSECURE_HTTP: "true"
+      GENESIS_COOKIE_SECURE: "false"
       GENESIS_EXPOSE_DOCS: "false"
       GENESIS_EMAIL_DELIVERY: ${GENESIS_EMAIL_DELIVERY:-disabled}
       GENESIS_SMTP_HOST: ${GENESIS_SMTP_HOST:-}
@@ -31,8 +55,13 @@ services:
       GENESIS_SMTP_STARTTLS: ${GENESIS_SMTP_STARTTLS:-true}
       GENESIS_TRAINING_INLINE_EXECUTION: "false"
       GENESIS_EVALUATION_INLINE_EXECUTION: "false"
+    ports:
+      - "${GENESIS_PORT:-8090}:8000"
     volumes:
       - genesis-data:/var/lib/genesis
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)"]
@@ -47,35 +76,19 @@ services:
       target: worker
     environment:
       GENESIS_ENVIRONMENT: production
-      GENESIS_DATABASE_URL: sqlite:////var/lib/genesis/genesis.db
+      GENESIS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-genesis}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-genesis}
       GENESIS_ARTIFACT_ROOT: /var/lib/genesis/artifacts
       GENESIS_TRAINING_INLINE_EXECUTION: "false"
       GENESIS_EVALUATION_INLINE_EXECUTION: "false"
     volumes:
       - genesis-data:/var/lib/genesis
     depends_on:
+      postgres:
+        condition: service_healthy
       genesis-api:
         condition: service_healthy
     restart: unless-stopped
 
-  caddy:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-      target: gateway
-    environment:
-      GENESIS_DOMAIN: ${GENESIS_DOMAIN}
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      - genesis-api
-    restart: unless-stopped
-
 volumes:
+  genesis-postgres:
   genesis-data:
-  caddy-data:
-  caddy-config:

@@ -219,6 +219,7 @@ export interface HealthResponse {
   service: string;
   version: string;
   database: 'ok';
+  database_dialect: string;
 }
 
 // ---------------------------------------------------------------------------

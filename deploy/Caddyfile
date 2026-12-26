@@ -1,28 +1,10 @@
-# Caddy reverse proxy for GCG Genesis. Replace {$GENESIS_DOMAIN} through the environment.
-{$GENESIS_DOMAIN} {
+# Optional reverse proxy. The default Genesis installation does NOT need Caddy: the API
+# serves both the web UI and /api on port 8090 over plain HTTP by IP (no domain).
+# Use this file only if you later add a proxy or a domain in front of Genesis.
+:80 {
 	encode zstd gzip
-
-	# Match GENESIS_MAX_UPLOAD_BYTES. Increase if you allow larger datasets.
 	request_body {
 		max_size 30MB
 	}
-
-	# API, WebSocket stream, and health endpoints go to the FastAPI backend.
-	handle /api/* {
-		reverse_proxy genesis-api:8000
-	}
-
-	# Built frontend (npm run build in frontend/).
-	handle {
-		root * /srv/genesis
-		try_files {path} /index.html
-		file_server
-	}
-
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		-Server
-	}
+	reverse_proxy {$GENESIS_UPSTREAM:127.0.0.1:8090}
 }

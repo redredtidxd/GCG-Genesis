@@ -5,10 +5,13 @@
 > (production rejects console mode), active-session listing/revocation, JSON data export,
 > and password-confirmed account deletion with artifact cleanup. Auth events are audited.
 > `/system/hardware` and `/system/diagnostics` are session-protected and owner-scoped.
-> The pytest suite result for v0.9.0 is **183 passed, 6 skipped** (SQLite; PostgreSQL and CUDA
-> tests skipped). See `docs/PRIVACY.md` for data handling and `docs/DEPLOYMENT.md` for HTTPS,
-> cookies, CORS, HSTS, proxy, backup, and worker network guidance. No legal compliance or
-> certification is claimed.
+> The pytest suite result for v0.9.0 in this delivery is **188 passed, 2 skipped** with the
+> PostgreSQL tests enabled (4 passed against PostgreSQL 16.2; skips are conditional CUDA checks).
+> Production rejects SQLite and requires an explicit `GENESIS_ALLOW_INSECURE_HTTP=true` opt-in for
+> plain HTTP deployments without domain/TLS (the default one-command install by IP on port 8090).
+> See `docs/PRIVACY.md` for data handling and `docs/DEPLOYMENT.md` for PostgreSQL, HTTP/HTTPS,
+> cookies, CORS, proxy, backup, and worker network guidance. No legal compliance or certification
+> is claimed.
 
 **Scope:** GCG Genesis v0.7.0 (Phases 1, 2, 2.5, and Phase 3 through M7: training config,
 model initialization M1, Tokenizer Manager M2, Dataset Pipeline M3, Training Engine M4,
@@ -567,8 +570,12 @@ review:
 
 ## 5. Deployment checklist (production)
 
-- [ ] Serve behind a TLS reverse proxy (Caddy or nginx); never expose Uvicorn directly.
-- [ ] Set `GENESIS_ENVIRONMENT=production` and `GENESIS_COOKIE_SECURE=true`.
+- [ ] Use HTTPS (TLS reverse proxy or VPN) before exposing Genesis to an untrusted network. The
+      default no-domain installer serves plain HTTP on port 8090; that mode requires the explicit
+      `GENESIS_ALLOW_INSECURE_HTTP=true` + `GENESIS_COOKIE_SECURE=false` opt-in and sends session
+      cookies without TLS.
+- [ ] Set `GENESIS_ENVIRONMENT=production`. With HTTPS set `GENESIS_COOKIE_SECURE=true` and
+      `GENESIS_ALLOW_INSECURE_HTTP=false`.
 - [ ] Set real values for `GENESIS_ALLOWED_ORIGINS` and `GENESIS_ALLOWED_HOSTS`.
 - [ ] Leave `GENESIS_EXPOSE_DOCS` unset or `false` unless docs are intentionally public.
 - [ ] Use PostgreSQL (`GENESIS_DATABASE_URL`) with `GENESIS_AUTO_MIGRATE=false`; run

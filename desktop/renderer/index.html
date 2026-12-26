@@ -38,7 +38,7 @@
           <input
             id="server-url"
             type="url"
-            placeholder="https://genesis.example.com"
+            placeholder="http://192.168.1.50:8090"
             autocomplete="off"
             spellcheck="false"
           />
@@ -50,7 +50,8 @@
           <button id="open-local" type="button" disabled>Back to desktop settings (Ctrl+,)</button>
         </div>
         <p class="hint">
-          HTTPS is required for remote servers. HTTP is accepted only for localhost. Sign-in
+          Accepts http:// (default IP + port 8090 installation without domain) or https://. Use
+          HTTPS or a private network/VPN when the server is reachable over the Internet. Sign-in
           happens inside Genesis with your own account; this app never stores your password.
         </p>
       </section>

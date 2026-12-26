@@ -17,6 +17,23 @@ and tooltips on training parameters, the desktop client in `desktop/`, deploymen
 the official user-initiated monitoring agent; automatic Colab job execution is not implemented
 and is documented in `docs/COLAB.md`. No default passwords, no simulated GPU/VRAM/metrics.
 
+## Quick deployment (PostgreSQL, no domain)
+
+On a Debian/Ubuntu server, one command installs Genesis from GitHub in `/opt/genesis` with
+PostgreSQL, Python/Node, the built web UI, migrations, and the `genesis-api` and
+`genesis-worker` systemd services. It serves **HTTP by IP on port 8090** (no domain or TLS):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/redredtidxd/GCG-Genesis/main/deploy/scripts/install.sh | sudo bash
+```
+
+Production requires PostgreSQL (`GENESIS_DATABASE_URL=postgresql+psycopg://...`); SQLite is
+rejected when `GENESIS_ENVIRONMENT=production`. The installer generates a random database
+password in `/etc/genesis/genesis.env`, keeps it on updates, and prints the public URL
+(`http://SERVER_IP:8090`). Open that URL to create the owner account. Full guide:
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The `panelcosasservidor` v1 Genesis tab shows the
+same command and a clickable link to the server.
+
 No training run, token count, checkpoint, or metric is simulated. Tokenizers are trained,
 imported, inspected, and exported; datasets are counted, split, shuffled, batch-tokenized, and
 packed into versioned training-ready JSONL artifacts with real token IDs. The M4 Training
@@ -594,12 +611,15 @@ safe component files inside the same authorized source:
 
 ### Operations and security
 
-- **PostgreSQL compatibility verified** against a real PostgreSQL 16 server (end-to-end API flow
-  and backup/restore) for Phase 2; the Phase 3 tables (M1, GPU Watcher, M2, M3, M4, M5) were
-  verified on SQLite with Alembic upgrade and drift checks. PostgreSQL tests, including the
-  prepared M5 constraints/lifecycle/resume test, are available and skip unless
-  `GENESIS_TEST_POSTGRES_URL` is set. In this environment no PostgreSQL server or client binaries
-  were available, so the PostgreSQL tests were skipped.
+- **PostgreSQL is required in production.** `GENESIS_ENVIRONMENT=production` rejects SQLite
+  and uses `GENESIS_DATABASE_URL=postgresql+psycopg://...`. The one-command installer creates
+  PostgreSQL, the role/database and `/etc/genesis/genesis.env` automatically. The API also
+  serves the built frontend (`GENESIS_FRONTEND_DIR`), so no domain or reverse proxy is needed.
+  Plain HTTP is allowed only with `GENESIS_ALLOW_INSECURE_HTTP=true` and
+  `GENESIS_COOKIE_SECURE=false`; HTTPS remains recommended on untrusted networks.
+- **PostgreSQL tests** (`tests/test_postgres.py`: end-to-end API, backup/restore, M5
+  checkpoints and M6 worker orchestration) run when `GENESIS_TEST_POSTGRES_URL` points to a
+  disposable PostgreSQL database; they are skipped otherwise.
 - **Backup, verify, and restore CLI** for the database and artifact store, for SQLite and
   PostgreSQL.
 - **Upload and storage limits** enforced on declared and streamed request bodies, with
@@ -973,12 +993,13 @@ cd frontend
 npm run build
 ```
 
-In this build the backend suite result was **157 passed, 6 skipped** (the skips are the prepared
-PostgreSQL tests, including M5/M6, because no PostgreSQL server/binaries were available, plus the
-conditional CUDA checkpoint test because the installed PyTorch build was CPU-only). Alembic
-`upgrade head`, `alembic check`, downgrade to `0009_checkpoint_manager`, and upgrade head again were
-verified on a temporary SQLite database with no drift. The frontend `npm run build` (strict
-TypeScript check plus Vite production build) passed.
+In this delivery the backend suite result with PostgreSQL tests enabled was **188 passed, 2
+skipped** (skips are conditional hardware/CUDA checks on this CPU-only host). The four PostgreSQL
+integration tests in `tests/test_postgres.py` passed against a temporary PostgreSQL 16.2 server:
+end-to-end API flow, backup/restore, M5 checkpoints, and M6 worker orchestration. Alembic `upgrade
+head`, `alembic check` (no drift), downgrade to `0005_compute_watcher`, and upgrade head again
+passed on both PostgreSQL 16.2 and SQLite. The frontend `npm run build` (strict TypeScript check
+plus Vite production build) passed.
 
 Schema drift check (with an existing migrated database, or against a temporary one):
 
@@ -1000,16 +1021,12 @@ GENESIS_TEST_POSTGRES_URL="postgresql+psycopg://genesis:password@127.0.0.1:5432/
 ```
 
 `tests/test_postgres.py` drops and recreates its tables inside that database. Never point it at
-data you want to keep. The Phase 3 tables including M1 `model_initializations`, compute watcher
-tables, M2 `tokenizers`/`dataset_tokenizations`, M3 `dataset_pipeline_runs`, M4
-`training_jobs`/`training_metrics`, and M5 `checkpoints` were verified on SQLite with Alembic
-upgrade and drift checks. The prepared PostgreSQL tests
-`test_postgres_training_checkpoints_constraints_lifecycle_and_resume` (M5) and
-`test_postgres_worker_orchestration_events_experiments_and_evaluations` (M6 schema, enrollment,
-concurrent scheduler/claim, reservations, event pagination, evaluation execution) cover M5/M6.
-No PostgreSQL server, `psql`/`pg_ctl`/`initdb`, or Docker was available on the verification host,
-so all PostgreSQL tests were skipped in this build and remain pending in a PostgreSQL-enabled
-environment.
+data you want to keep. The four PostgreSQL tests cover the end-to-end API flow, PostgreSQL
+backup/restore (`pg_dump`/`pg_restore`), M5 checkpoint constraints/lifecycle/resume, and M6 worker
+orchestration/events/evaluations. In this delivery all four passed against a temporary PostgreSQL
+16.2 server; migrations `0006`–`0008` were fixed so batch constraint changes use native
+`ALTER TABLE` on PostgreSQL and only recreate tables on SQLite. Docker could not be built on the
+verification host (Docker not installed); the Compose YAML was validated syntactically.
 
 ## Backup, verify, and restore
 
@@ -1045,11 +1062,13 @@ Copy `backend/.env.example` to `backend/.env` to change defaults. Every setting 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `GENESIS_ENVIRONMENT` | `development` | `development`, `test`, or `production` |
-| `GENESIS_DATABASE_URL` | SQLite file in `backend/data/` | SQLAlchemy URL; PostgreSQL uses the same models and migrations |
+| `GENESIS_DATABASE_URL` | SQLite file in `backend/data/` (dev only) | SQLAlchemy URL; **PostgreSQL is required in production** (`postgresql+psycopg://...`) |
 | `GENESIS_AUTO_MIGRATE` | `true` | Run Alembic upgrades on API startup |
 | `GENESIS_ALLOWED_ORIGINS` | local dev origins | Comma-separated browser origins allowed with credentials |
 | `GENESIS_ALLOWED_HOSTS` | local hosts | Comma-separated host names for `Host` header validation |
-| `GENESIS_COOKIE_SECURE` | `false` | Must be `true` in production |
+| `GENESIS_COOKIE_SECURE` | `false` | Must be `true` in production unless `GENESIS_ALLOW_INSECURE_HTTP=true` (HTTP/IP, no domain) |
+| `GENESIS_ALLOW_INSECURE_HTTP` | `false` | Explicit opt-in for plain HTTP without domain/TLS; cookies are not Secure |
+| `GENESIS_FRONTEND_DIR` | empty | Optional built frontend directory served by the API as a single-origin web app |
 | `GENESIS_SESSION_TTL_HOURS` | `168` | Session lifetime in hours |
 | `GENESIS_LOG_LEVEL` | `INFO` | Log verbosity |
 | `GENESIS_EXPOSE_DOCS` | `true` (development) | Serve or hide `/api/v1/docs` and `/api/v1/openapi.json`. In production it defaults to `false` unless set explicitly |
@@ -1231,13 +1250,13 @@ Set `VITE_API_PROXY_TARGET` before starting the Vite dev server if the API runs 
 
 ## Current limits
 
-- One owner account; no invitations, password reset by email, MFA, or multi-user roles yet.
+- First account is the owner; later registrations are `member` accounts with isolated data. Invitations, MFA, and finer-grained roles are not implemented yet.
 - Workspace hierarchy (GCG Company → Genesis → studios/projects) is conceptual, not enforced.
 - Login and pairing throttles are in memory and assume one API process. Move them to Redis or the
   database before running multiple API workers.
-- SQLite writes are serialized. Use PostgreSQL for concurrent production workloads. The Phase 3
-  tables were verified on SQLite only in this environment; prepared PostgreSQL tests were
-  skipped because no PostgreSQL server or tools were available.
+- SQLite writes are serialized and SQLite is for local development/tests only. Production
+  requires PostgreSQL. The PostgreSQL integration suite runs when `GENESIS_TEST_POSTGRES_URL`
+  is set.
 - Tokenizer training, import, export, and dataset token counting are implemented (M2), but they
   run as queued FastAPI background tasks inside the API process, not a durable worker. There is
   no restart recovery, lease, or progress percentage; a job in flight when the API stops stays

@@ -18,6 +18,11 @@ depends_on: str | Sequence[str] | None = None
 ACTIVE_SQL = "status IN ('queued', 'running', 'cancelling', 'interrupted')"
 
 
+def _batch_recreate() -> str:
+    # SQLite needs table recreation for constraint changes; PostgreSQL uses native ALTER TABLE.
+    return "always" if op.get_bind().dialect.name == "sqlite" else "auto"
+
+
 def upgrade() -> None:
     op.create_table(
         "dataset_pipeline_runs",
@@ -125,14 +130,14 @@ def upgrade() -> None:
         postgresql_where=sa.text(ACTIVE_SQL),
     )
 
-    with op.batch_alter_table("jobs", recreate="always") as batch:
+    with op.batch_alter_table("jobs", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_jobs_state_valid", type_="check")
         batch.create_check_constraint(
             "ck_jobs_state_valid",
             "state IN ('queued', 'running', 'interrupted', 'completed', 'failed', 'cancelled')",
         )
 
-    with op.batch_alter_table("artifacts", recreate="always") as batch:
+    with op.batch_alter_table("artifacts", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_artifacts_kind_valid", type_="check")
         batch.create_check_constraint(
             "ck_artifacts_kind_valid",
@@ -144,14 +149,14 @@ def downgrade() -> None:
     op.execute("UPDATE artifacts SET kind = 'other' WHERE kind = 'dataset_pipeline'")
     op.execute("UPDATE jobs SET state = 'failed' WHERE state = 'interrupted'")
 
-    with op.batch_alter_table("artifacts", recreate="always") as batch:
+    with op.batch_alter_table("artifacts", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_artifacts_kind_valid", type_="check")
         batch.create_check_constraint(
             "ck_artifacts_kind_valid",
             "kind IN ('dataset_source', 'model_config', 'checkpoint', 'export', 'other', 'tokenizer')",
         )
 
-    with op.batch_alter_table("jobs", recreate="always") as batch:
+    with op.batch_alter_table("jobs", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_jobs_state_valid", type_="check")
         batch.create_check_constraint(
             "ck_jobs_state_valid",

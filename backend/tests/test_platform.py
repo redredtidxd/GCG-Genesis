@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.core.middleware import BodyLimitMiddleware
+from app.main import create_app
 from tests.helpers import (
     API,
     create_dataset,
@@ -173,16 +174,38 @@ def test_overview_counts_real_models_datasets_and_storage(client, owner):
 
 
 def test_production_settings_hide_docs_unless_explicit_and_guard_limits():
-    production = Settings(environment="production", cookie_secure=True, _env_file=None)
+    pg_url = "postgresql+psycopg://genesis:test@127.0.0.1:5432/genesis"
+    production = Settings(
+        environment="production",
+        database_url=pg_url,
+        cookie_secure=True,
+        _env_file=None,
+    )
     assert production.expose_docs is False
 
     explicit = Settings(
-        environment="production", cookie_secure=True, expose_docs=True, _env_file=None
+        environment="production",
+        database_url=pg_url,
+        cookie_secure=True,
+        expose_docs=True,
+        _env_file=None,
     )
     assert explicit.expose_docs is True
 
+    # Production always requires PostgreSQL and an explicit HTTP/IP opt-in.
     with pytest.raises(ValidationError):
-        Settings(environment="production", cookie_secure=False, _env_file=None)
+        Settings(environment="production", cookie_secure=True, _env_file=None)
+    with pytest.raises(ValidationError):
+        Settings(environment="production", database_url=pg_url, cookie_secure=False, _env_file=None)
+    http_ip = Settings(
+        environment="production",
+        database_url=pg_url,
+        cookie_secure=False,
+        allow_insecure_http=True,
+        _env_file=None,
+    )
+    assert http_ip.allow_insecure_http is True
+    assert http_ip.expose_docs is False
     with pytest.raises(ValidationError):
         Settings(
             environment="test",
@@ -192,6 +215,43 @@ def test_production_settings_hide_docs_unless_explicit_and_guard_limits():
         )
     with pytest.raises(ValidationError):
         Settings(environment="test", allowed_origins="*", _env_file=None)
+
+
+def test_built_frontend_is_served_with_spa_fallback_and_safe_api_404(tmp_path):
+    frontend = tmp_path / "dist"
+    (frontend / "assets").mkdir(parents=True)
+    (frontend / "index.html").write_text("<html><body>Genesis UI</body></html>", encoding="utf-8")
+    (frontend / "assets" / "app.js").write_text("console.log('genesis');", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("do not serve", encoding="utf-8")
+
+    settings = Settings(
+        environment="test",
+        database_url="sqlite://",
+        auto_migrate=False,
+        frontend_dir=str(frontend),
+        _env_file=None,
+    )
+    with TestClient(create_app(settings)) as web:
+        root = web.get("/")
+        assert root.status_code == 200
+        assert "Genesis UI" in root.text
+
+        asset = web.get("/assets/app.js")
+        assert asset.status_code == 200
+        assert "genesis" in asset.text
+
+        # Client-side route gets index.html; unknown API paths stay JSON 404.
+        spa = web.get("/projects/example")
+        assert spa.status_code == 200
+        assert "Genesis UI" in spa.text
+        missing = web.get(f"{API}/does-not-exist")
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "not_found"
+
+        # Path traversal must never serve files outside the frontend directory.
+        escaped = web.get("/%2e%2e/secret.txt")
+        assert escaped.status_code in (200, 404)
+        assert "do not serve" not in escaped.text
 
 
 def test_body_limit_middleware_limits_streamed_bodies():

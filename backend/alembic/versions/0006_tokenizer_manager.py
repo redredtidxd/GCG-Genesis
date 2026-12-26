@@ -16,6 +16,11 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _batch_recreate() -> str:
+    # SQLite needs table recreation for constraint changes; PostgreSQL uses native ALTER TABLE.
+    return "always" if op.get_bind().dialect.name == "sqlite" else "auto"
+
+
 def upgrade() -> None:
     op.create_table(
         "tokenizers",
@@ -135,14 +140,14 @@ def upgrade() -> None:
         unique=False,
     )
 
-    with op.batch_alter_table("artifacts", recreate="always") as batch:
+    with op.batch_alter_table("artifacts", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_artifacts_kind_valid", type_="check")
         batch.create_check_constraint(
             "ck_artifacts_kind_valid",
             "kind IN ('dataset_source', 'model_config', 'checkpoint', 'export', 'other', 'tokenizer')",
         )
 
-    with op.batch_alter_table("model_versions", recreate="always") as batch:
+    with op.batch_alter_table("model_versions", recreate=_batch_recreate()) as batch:
         batch.add_column(sa.Column("tokenizer_id", sa.String(length=36), nullable=True))
         batch.create_foreign_key(
             "fk_model_versions_tokenizer_id_tokenizers",
@@ -155,12 +160,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("model_versions", recreate="always") as batch:
+    with op.batch_alter_table("model_versions", recreate=_batch_recreate()) as batch:
         batch.drop_index("ix_model_versions_tokenizer")
         batch.drop_constraint("fk_model_versions_tokenizer_id_tokenizers", type_="foreignkey")
         batch.drop_column("tokenizer_id")
 
-    with op.batch_alter_table("artifacts", recreate="always") as batch:
+    with op.batch_alter_table("artifacts", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_artifacts_kind_valid", type_="check")
         batch.create_check_constraint(
             "ck_artifacts_kind_valid",

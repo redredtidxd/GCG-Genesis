@@ -15,6 +15,12 @@ down_revision: str | None = "0007_dataset_pipeline"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+
+def _batch_recreate() -> str:
+    # SQLite needs table recreation for constraint changes; PostgreSQL uses native ALTER TABLE.
+    return "always" if op.get_bind().dialect.name == "sqlite" else "auto"
+
+
 ACTIVE_SQL = "status IN ('queued', 'preparing', 'running', 'validating', 'cancelling')"
 STATUS_LIST = (
     "'queued', 'preparing', 'running', 'validating', 'cancelling', "
@@ -177,7 +183,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_training_metrics_owner", "training_metrics", ["owner_id"], unique=False)
 
-    with op.batch_alter_table("jobs", recreate="always") as batch:
+    with op.batch_alter_table("jobs", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_jobs_state_valid", type_="check")
         batch.create_check_constraint("ck_jobs_state_valid", f"state IN ({JOB_STATE_LIST})")
 
@@ -196,7 +202,7 @@ def downgrade() -> None:
     op.drop_index("ix_training_jobs_owner_created", table_name="training_jobs")
     op.drop_table("training_jobs")
 
-    with op.batch_alter_table("jobs", recreate="always") as batch:
+    with op.batch_alter_table("jobs", recreate=_batch_recreate()) as batch:
         batch.drop_constraint("ck_jobs_state_valid", type_="check")
         batch.create_check_constraint(
             "ck_jobs_state_valid",

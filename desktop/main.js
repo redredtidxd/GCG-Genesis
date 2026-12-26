@@ -69,15 +69,13 @@ function normalizeServerUrl(raw) {
   try {
     url = new URL(value);
   } catch {
-    throw new Error('The URL is not valid. Example: https://genesis.example.com');
+    throw new Error('The URL is not valid. Example: http://192.168.1.50:8090 or https://genesis.example.com');
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error('The URL must start with https:// (http:// is accepted only for localhost).');
+    throw new Error('The URL must start with http:// or https://.');
   }
-  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
-  if (url.protocol === 'http:' && !local) {
-    throw new Error('Use HTTPS for a remote Genesis server. HTTP is allowed only for localhost.');
-  }
+  // The default Genesis server installation has no domain and serves HTTP by IP.
+  // HTTPS is still recommended when the server is reachable over the Internet.
   url.hash = '';
   url.search = '';
   return url.toString().replace(/\/+$/, '');

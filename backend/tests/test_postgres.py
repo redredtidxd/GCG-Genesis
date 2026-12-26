@@ -349,7 +349,11 @@ def test_postgres_training_checkpoints_constraints_lifecycle_and_resume(monkeypa
             job_unique = {
                 item["name"] for item in inspector.get_unique_constraints("training_jobs")
             }
-            assert any("active" in (name or "") for name in job_unique)
+            job_indexes = {item["name"] for item in inspector.get_indexes("training_jobs")}
+            # PostgreSQL exposes the partial unique index as an index, not as a table constraint.
+            assert "uq_training_jobs_active_config" in job_indexes or any(
+                "active" in (name or "") for name in job_unique
+            )
 
             payload = _payload(
                 env,

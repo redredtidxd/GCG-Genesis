@@ -1,7 +1,7 @@
 [Unit]
-Description=GCG Genesis API (v0.9.0)
+Description=GCG Genesis API and web UI (v0.9.0)
 After=network-online.target postgresql.service
-Wants=network-online.target
+Wants=network-online.target postgresql.service
 
 [Service]
 Type=simple
@@ -10,7 +10,7 @@ Group=genesis
 WorkingDirectory=/opt/genesis/backend
 EnvironmentFile=/etc/genesis/genesis.env
 ExecStartPre=/opt/genesis/backend/.venv/bin/alembic upgrade head
-ExecStart=/opt/genesis/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+ExecStart=/opt/genesis/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8090 --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

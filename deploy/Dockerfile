@@ -1,4 +1,5 @@
-# GCG Genesis v0.9.0 container image: backend API + optional worker (same image).
+# GCG Genesis v0.9.0 container image: backend API + built UI + optional worker.
+# The API serves the built frontend on the same port (no domain or proxy required).
 # Build from the repository root:
 #   docker build -f deploy/Dockerfile -t gcg-genesis:0.9.0 .
 
@@ -15,7 +16,9 @@ WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --extra worker
 COPY backend/ ./
+COPY --from=frontend-build /build/frontend/dist /app/frontend/dist
 ENV PATH="/app/backend/.venv/bin:${PATH}"
+ENV GENESIS_FRONTEND_DIR=/app/frontend/dist
 RUN mkdir -p /var/lib/genesis/artifacts
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
@@ -25,7 +28,3 @@ FROM backend AS worker
 CMD ["python", "-m", "app.worker.worker"]
 
 FROM backend AS api
-
-FROM caddy:2.8-alpine AS gateway
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=frontend-build /build/frontend/dist /srv/genesis

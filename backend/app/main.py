@@ -2,11 +2,12 @@ import logging
 import re
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
@@ -34,7 +35,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         configure_logging(settings.log_level)
         if settings.auto_migrate:
             run_migrations(settings)
-        logger.info("api_started", extra={"event": "startup"})
+        logger.info(
+            "api_started",
+            extra={
+                "event": "startup",
+                "frontend_dir": settings.frontend_dir or None,
+                "allow_insecure_http": settings.allow_insecure_http,
+            },
+        )
         yield
 
     docs_url = f"{settings.api_prefix}/docs" if settings.expose_docs else None
@@ -139,6 +147,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(api_router, prefix=settings.api_prefix)
+
+    # Single-origin deployment without a domain or reverse proxy: the API also serves the
+    # built React app and falls back to index.html for client-side routes. Unknown /api
+    # paths keep returning the normal JSON 404 envelope.
+    frontend_root = Path(settings.frontend_dir).resolve() if settings.frontend_dir else None
+    if frontend_root and (frontend_root / "index.html").is_file():
+        api_path = settings.api_prefix.strip("/")
+
+        @app.api_route(
+            "/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False
+        )
+        def serve_frontend(full_path: str):
+            if full_path == api_path or full_path.startswith(f"{api_path}/"):
+                return JSONResponse(
+                    status_code=404,
+                    content=error_body("not_found", "The requested resource was not found."),
+                )
+            relative = Path(full_path) if full_path else Path()
+            if relative.is_absolute() or ".." in relative.parts:
+                return JSONResponse(
+                    status_code=404,
+                    content=error_body("not_found", "The requested resource was not found."),
+                )
+            candidate = (frontend_root / relative).resolve()
+            if candidate.is_file() and candidate.is_relative_to(frontend_root):
+                return FileResponse(candidate)
+            return FileResponse(frontend_root / "index.html")
+
     return app
 
 

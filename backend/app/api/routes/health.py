@@ -21,4 +21,11 @@ def read_health(db: DbSession) -> HealthResponse:
             message="The database is not available.",
         ) from None
 
-    return HealthResponse(status="ok", service="gcg-genesis-api", version=__version__, database="ok")
+    dialect = db.get_bind().dialect.name
+    return HealthResponse(
+        status="ok",
+        service="gcg-genesis-api",
+        version=__version__,
+        database="ok",
+        database_dialect=dialect,
+    )

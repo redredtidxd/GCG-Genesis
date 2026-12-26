@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     session_cookie_name: str = "gcg_session"
     session_ttl_hours: int = 24 * 7
     cookie_secure: bool = False
+    # Explicit opt-in for HTTP/IP deployments without a domain or TLS certificate.
+    # Never enable this on an untrusted network: session cookies travel in clear text.
+    allow_insecure_http: bool = False
+    # Optional built frontend directory served by the API as a single-origin web app.
+    frontend_dir: str = ""
     log_level: str = "INFO"
     expose_docs: bool = True
     max_request_bytes: int = 1_000_000
@@ -128,8 +133,20 @@ class Settings(BaseSettings):
         if "*" in self.allowed_origins_list:
             raise ValueError("GENESIS_ALLOWED_ORIGINS cannot contain '*' because sessions use cookies.")
 
-        if self.environment == "production" and not self.cookie_secure:
-            raise ValueError("GENESIS_COOKIE_SECURE must be true when GENESIS_ENVIRONMENT=production.")
+        if self.environment == "production" and self.database_url.startswith("sqlite"):
+            raise ValueError(
+                "GENESIS_DATABASE_URL must be PostgreSQL when GENESIS_ENVIRONMENT=production."
+            )
+
+        if (
+            self.environment == "production"
+            and not self.cookie_secure
+            and not self.allow_insecure_http
+        ):
+            raise ValueError(
+                "GENESIS_COOKIE_SECURE must be true when GENESIS_ENVIRONMENT=production "
+                "(or set GENESIS_ALLOW_INSECURE_HTTP=true for an explicit HTTP/IP deployment)."
+            )
 
         if self.environment == "production" and self.email_delivery == "console":
             raise ValueError(

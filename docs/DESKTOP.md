@@ -9,7 +9,8 @@ built UI from the remote Genesis server.
 
 ## Features
 
-- Server URL configuration, saved in the user data folder (`config.json`).
+- Server URL configuration, saved in the user data folder (`config.json`). Accepts
+  `http://IP:8090` (the default no-domain installation) and `https://...`.
 - Connection check against `/api/v1/health` (shows real version/status).
 - "Open Genesis" loads the remote UI in a hardened BrowserWindow (context isolation,
   no Node integration in remote pages, external links open in the default browser).
@@ -37,8 +38,8 @@ Outputs go to `desktop/dist/`:
 Built and checksummed in this delivery (Windows x64, unsigned):
 
 ```
-e208d9761b0451bcd8a4b55aeff1563fd60ac810af2ad2cae605c5f546a9e368 *Genesis-0.9.0-portable.exe
-9915af60cb29d8b1d7e90cc4323fc08276134251e8b5e71ab2b22da50a57f7c7 *Genesis-Setup-0.9.0.exe
+9026fa547908b5e961173838abeb5f0af9f81515be84358174748a001d25a32b *Genesis-0.9.0-portable.exe
+929537f097dcdba9c2f937bab5c1e1b93aa1d4bd1bcbdb40fbf8726f51c39a87 *Genesis-Setup-0.9.0.exe
 ```
 
 `win.signAndEditExecutable` is `false` so the build can run without Windows symlink
@@ -61,7 +62,9 @@ your own release page/server, then distribute the URL.
 ## First use
 
 1. Install the app (or run the portable executable).
-2. Enter the Genesis server URL (HTTPS recommended) and select **Save and test**.
+2. Enter the Genesis server URL (`http://IP:8090` for the default no-domain installation,
+   or `https://...` when TLS is configured) and select **Save and test**. Use HTTPS or a VPN
+   on untrusted networks.
 3. Select **Open Genesis** and sign in with your account.
 4. Optional local agent: create a Colab-type compute environment in GPU Watcher, copy
    the pairing code, enter it in the local agent section, and select **Start agent**.

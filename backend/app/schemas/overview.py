@@ -76,3 +76,4 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     database: Literal["ok"]
+    database_dialect: str
