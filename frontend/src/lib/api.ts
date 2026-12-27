@@ -53,6 +53,12 @@ import type {
   ModelVersion,
   OverviewResponse,
   PairingCodeResponse,
+  AgentReleaseResponse,
+  RemoteJobCreateInput,
+  RemoteJobListResponse,
+  RemoteJobResponse,
+  WorkerCompatibilityResponse,
+  WorkerPairingCodeResponse,
   PipelineSequenceListResponse,
   Project,
   ProjectListResponse,
@@ -939,6 +945,14 @@ export interface ListWorkersParams {
   signal?: AbortSignal;
 }
 
+export interface WorkerCompatibilityParams {
+  min_ram_mb?: number;
+  min_vram_mb?: number;
+  require_torch?: boolean;
+  require_cuda?: boolean;
+  signal?: AbortSignal;
+}
+
 export interface WorkerJobSummary {
   id: string;
   job_id: string;
@@ -958,15 +972,57 @@ export const workersApi = {
     const suffix = queryString({ limit: params.limit, offset: params.offset });
     return request<WorkerListResponse>(`/workers${suffix}`, { signal: params.signal });
   },
-  create: (input: { name: string; display_name?: string; environment: WorkerEnvironment }) =>
+  create: (input: {
+    name: string;
+    display_name?: string;
+    environment: WorkerEnvironment;
+    description?: string;
+    tags?: string[];
+  }) =>
     request<WorkerEnrollmentResponse>('/workers', {
       method: 'POST',
       body: JSON.stringify({
         name: input.name,
         display_name: input.display_name?.trim() || input.name,
         environment: input.environment,
+        description: input.description?.trim() || '',
+        tags: input.tags ?? [],
       }),
     }),
+  pairingCode: (workerId: string) =>
+    request<WorkerPairingCodeResponse>(`/workers/${encodeURIComponent(workerId)}/pairing-code`, {
+      method: 'POST',
+    }),
+  compatibility: (params: WorkerCompatibilityParams = {}) => {
+    const suffix = queryString({
+      min_ram_mb: params.min_ram_mb,
+      min_vram_mb: params.min_vram_mb,
+      require_torch: params.require_torch,
+      require_cuda: params.require_cuda,
+    });
+    return request<WorkerCompatibilityResponse>(`/workers/compatibility${suffix}`, {
+      signal: params.signal,
+    });
+  },
+  remoteJobs: (workerId: string, signal?: AbortSignal) =>
+    request<RemoteJobListResponse>(`/workers/${encodeURIComponent(workerId)}/remote-jobs`, {
+      signal,
+    }),
+  createRemoteJob: (workerId: string, input: RemoteJobCreateInput) =>
+    request<RemoteJobResponse>(`/workers/${encodeURIComponent(workerId)}/remote-jobs`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  getRemoteJob: (workerId: string, jobId: string, signal?: AbortSignal) =>
+    request<RemoteJobResponse>(
+      `/workers/${encodeURIComponent(workerId)}/remote-jobs/${encodeURIComponent(jobId)}`,
+      { signal },
+    ),
+  cancelRemoteJob: (workerId: string, jobId: string) =>
+    request<RemoteJobResponse>(
+      `/workers/${encodeURIComponent(workerId)}/remote-jobs/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST' },
+    ),
   get: (workerId: string, signal?: AbortSignal) =>
     request<WorkerResponse>(`/workers/${encodeURIComponent(workerId)}`, { signal }),
   events: (workerId: string, params: { limit?: number; offset?: number; signal?: AbortSignal } = {}) => {
@@ -996,6 +1052,11 @@ export const workersApi = {
     request<SchedulerQueueResponse>('/scheduler/queue', { signal }),
   runScheduler: () =>
     request<SchedulerRunResponse>('/scheduler/run', { method: 'POST' }),
+};
+
+export const agentApi = {
+  latestRelease: (signal?: AbortSignal) =>
+    request<AgentReleaseResponse>('/agent/releases/latest', { signal }),
 };
 
 export const eventsApi = {

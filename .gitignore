@@ -23,6 +23,8 @@ desktop/build/
 *.tsbuildinfo
 *.log
 *.egg-info/
+agent/build/
+agent/dist/
 
 # Local workspace files
 .freebuff/

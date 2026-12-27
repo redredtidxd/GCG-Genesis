@@ -1,6 +1,33 @@
 # Changelog
 
-## M5 — Security, Google Drive integration and guided learning (2026-12-26)
+## M5.1 - Genesis Compute Agent (2026-12-26)
+
+### Standalone Compute Agent
+- New standalone agent (`agent/genesis_compute_agent/`) that runs on a computer you own without the full Genesis application or PostgreSQL. It pairs with a one-time, expiring pairing code, reports real CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime data, and runs only the owner-authorized isolated jobs that you send from Genesis.
+- Agent window with connection status, Genesis URL, linked worker, hardware/GPU/CPU/RAM, active jobs, job history, resource usage, logs, Connect/Disconnect/Pause/Stop, and optional background mode. The agent never enables Windows auto-start on its own.
+- Real hardware detection: CPU model/logical and physical cores/arch, RAM, GPU via `nvidia-smi`/WMI, driver version, CUDA capability, PyTorch version, CUDA version, and BF16/FP16 capabilities. Missing values remain missing; GPUs are not available until CUDA is verified with PyTorch.
+- Isolated jobs only: allowlisted `hardware_test` and `training_smoke`, strict result schemas, dedicated per-job work directories, minimal child environment, CPU thread/memory/disk/time limits, cooperative cancellation, and work directory cleanup.
+- Update checks, downloads, and verification: strict 64-character lowercase hex SHA-256, `X-Checksum-SHA256` and `X-Agent-Artifact` header validation; verified updates are saved but never executed automatically.
+
+### Release automation
+- `agent/release.json` defines version 1.0.0, tag `agent-v1.0.0`, requirements, assets, and notes.
+- `agent/build_agent.py` builds Windows installer/portable ZIP and Linux `.deb`/tarball; `agent/release_metadata.py` generates `SHA256SUMS.txt`, `agent-release-metadata.json`, and `RELEASE_NOTES.md`.
+- `.github/workflows/agent-release.yml` builds Windows and Linux artifacts, smoke-tests binaries and packages (including silent installer/uninstaller verification on Windows), generates release metadata and checksums, and publishes a GitHub Release on `agent-v*` tags.
+- Backend release service serves the catalog from `agent/release.json` and serves installed artifacts from the configured agent distribution directory (`GENESIS_AGENT_DIST_DIR`), with `X-Checksum-SHA256` and `X-Agent-Artifact` headers.
+- Windows 11 x64 artifacts were built and smoke-tested locally. The CI workflow builds and smoke-tests the Linux `.deb` and tarball on Ubuntu 22.04; those Linux packages have not yet been built or tested on the Windows build host, and the workflow has not been run yet.
+
+### Genesis Workers UI
+- Workers page integrates the Add Worker wizard (identity, pairing code, device pairing, hardware verification), single-use pairing code issuance and regeneration, worker lifecycle controls, hardware compatibility checks, remote agent jobs with progress/results/cancellation, and a Download Official Agent panel with OS selector, requirements, install steps, version, release notes, and SHA-256 checksums.
+- Raw worker tokens are never shown in the UI.
+
+### Training Center integration
+- Worker compatibility checks for RAM, VRAM, PyTorch, and CUDA; only owner-assigned compatible workers are considered, and no jobs start automatically.
+
+### Documentation and tutorials
+- New `docs/COMPUTE_AGENT.md`; updated `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/PRIVACY.md`, root `README.md`, `agent/README.md`, env examples, and `CHANGELOG.md`.
+- New interactive tutorials for the Compute Agent, including the "Connect Your Computer to Genesis" lesson with UI-faithful visuals, arrows, and step-jump interactive mode.
+
+## M5 - Security, Google Drive integration and guided learning (2026-12-26)
 
 ### Roles and server information protection
 - New permission matrix (`backend/app/core/permissions.py`) with public, authenticated user,

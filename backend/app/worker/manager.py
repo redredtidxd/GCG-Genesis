@@ -534,6 +534,11 @@ class WorkerManager:
         worker.current_job_id = None
         worker.current_task_kind = None
         worker.updated_at = now
+        db.execute(
+            update(WorkerToken)
+            .where(WorkerToken.worker_id == worker.id, WorkerToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
         audit_service.record(
             db,
             owner_id=owner_id,

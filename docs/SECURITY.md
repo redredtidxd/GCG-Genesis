@@ -475,6 +475,39 @@ The review combined manual code review with dynamic checks:
   states that cannot be verified are shown as Unknown or Disconnected. Pairing codes are shown
   only in the creation/rotation panel and are not persisted in browser storage.
 
+### Genesis Compute Agent (M5.1)
+
+- **Pairing codes are one-time and expiring.** The single-use pairing code is stored only as a
+  SHA-256 hash, expires (10 minutes by default), and is consumed by enrollment. It is shown
+  once in the Workers UI and is never persisted by the agent. Raw worker tokens are stored
+  only as SHA-256 hashes on the server; they are shown nowhere in the UI.
+- **Owner-scoped access.** Worker registration, pairing code issuance, remote job creation,
+  cancellation, compatibility checks, and lifecycle actions require the owner session.
+  Collaborators and anonymous users cannot see or control another owner's worker, job, or
+  credential.
+- **Isolated, allowlisted jobs.** The agent only accepts the allowlisted job kinds
+  `hardware_test` and `training_smoke`. Payloads are validated by strict schemas
+  (`HardwareTestResult`, `TrainingSmokeResult`), reject unknown fields, and enforce bounds:
+  `duration_seconds` 1..60, `steps` 1..200, `device` `auto`/`cpu`/`cuda`.
+- **Job limits and work directories.** Each job inherits clamped CPU thread, memory, disk, and
+  timeout limits. Job work directories are dedicated per job, child processes get a minimal
+  environment with no Genesis token and no user profile, and work directories are removed when
+  the job finishes or is cancelled.
+- **No arbitrary shell.** Jobs never receive arbitrary commands or paths. A job is executed
+  only by the fixed local job runner or the selected PyTorch runtime probe.
+- **Real hardware only.** CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime values come from
+  real system probes. Missing values remain missing; CUDA and GPU availability are not
+  assumed.
+- **Updates are verified and never executed automatically.** An update download must match
+  the release manifest SHA-256 (64 lowercase hex) and the downloaded SHA-256. When the
+  response provides `X-Checksum-SHA256`, it must match; when it provides
+  `X-Agent-Artifact`, it must match the expected asset filename. The agent saves a
+  verified update to its updates folder; it does not run the file.
+- **No auto-start.** The Windows installer writes no auto-start entry. Background mode starts
+  only when the user chooses it.
+- **Frontend.** The Workers UI for the Compute Agent shows pairing codes only in the issuance
+  panel and never shows raw tokens, checksums of arbitrary files, or internal server addresses.
+
 ### Backups and restore
 
 - `backup` uses the SQLite online backup API or `pg_dump --format=custom`, copies the artifact

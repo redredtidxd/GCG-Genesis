@@ -157,7 +157,7 @@ class WorkerCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=2, max_length=80)
-    display_name: str = Field(min_length=1, max_length=120)
+    display_name: str = Field(default="", max_length=120)
     environment: WorkerEnvironment = "local"
     description: str = Field(default="", max_length=300)
     tags: list[str] = Field(default_factory=list, max_length=10)
@@ -174,6 +174,12 @@ class WorkerCreate(BaseModel):
     @classmethod
     def clean_display(cls, value: str) -> str:
         return value.strip()
+
+    @model_validator(mode="after")
+    def default_display_name(self) -> "WorkerCreate":
+        if not self.display_name:
+            self.display_name = self.name
+        return self
 
     @field_validator("description")
     @classmethod

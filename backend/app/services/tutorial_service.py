@@ -44,6 +44,13 @@ LESSON_REQUIREMENTS: dict[str, str | None] = {
     "duplicates-and-malformed-records": "dataset_version",
     "train-validation-test-splits": "dataset_split",
     "tokenizers-and-token-counts": None,
+    # Compute (Genesis Compute Agent)
+    "connect-your-computer-to-genesis": None,
+    "worker-security-and-isolation": None,
+    "remote-jobs-and-cancellation": None,
+    "verified-agent-updates": None,
+    "reconnecting-and-revoking-workers": None,
+    "training-center-with-remote-workers": None,
     # Compute monitoring (GPU Watcher)
     "local-gpu": None,
     "google-colab": None,

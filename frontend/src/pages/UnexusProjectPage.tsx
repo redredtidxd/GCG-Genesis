@@ -346,7 +346,7 @@ export function UnexusProjectPage() {
             </div>
             <dl className="mt-4 grid grid-cols-1 gap-x-6 md:grid-cols-2 xl:grid-cols-3">
               <Row label="Source label">{str(source.source_label, view.imports[0]?.source_label ?? '—')}</Row>
-              <Row label="Authorized source path"><span className="break-all font-mono text-[10.5px]">{str(source.configured_source_dir, view.imports[0]?.source_dir ?? '—')}</span></Row>
+              <Row label="Authorized source">{source.configured_source_dir ? 'Configured by administrator' : view.imports[0]?.source_dir ? 'Recorded import source' : '-'}</Row>
               <Row label="Source access">{source.read_only === false ? 'Not confirmed read-only' : 'Read-only; originals preserved'}</Row>
               <Row label="Source directory id"><span className="break-all font-mono text-[10px]">{str(source.source_directory_id, view.imports[0]?.source_directory_id ?? '—')}</span></Row>
               <Row label="Last scan">{source.last_scan_at ? formatDateTime(str(source.last_scan_at)) : '—'}</Row>

@@ -12,6 +12,7 @@ import { CheckpointPanel } from '@/components/training/CheckpointPanel';
 import { LiveTrainingPanel } from '@/components/training/LiveTrainingPanel';
 import { LossChart } from '@/components/training/LossChart';
 import { TrainingJobModal } from '@/components/training/TrainingJobModal';
+import { CompatibilityPanel } from '@/components/workers/CompatibilityPanel';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -701,7 +702,7 @@ export function TrainingPage() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <HardwareCard
             label="Hardware detected"
-            hint="Detection runs on the API/worker host. CUDA is never assumed."
+            hint="Detection runs on this Genesis host. CUDA is never assumed."
           >
             {capabilitiesLoading ? (
               <Skeleton className="h-10 w-full" />
@@ -712,8 +713,7 @@ export function TrainingPage() {
                   torch {hardware.torch_version ?? 'not installed'} · CUDA{' '}
                   {hardware.cuda_available
                     ? `${hardware.cuda_version ?? 'available'} (${hardware.cuda_device_count})`
-                    : 'not available'}{' '}
-                  · host {hardware.hostname}
+                    : 'not available'}
                 </p>
               </>
             ) : (
@@ -806,6 +806,10 @@ export function TrainingPage() {
           </HardwareCard>
         </div>
       </section>
+
+      <CompatibilityPanel
+        refreshKey={pollTick + reloadTick}
+      />
 
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 

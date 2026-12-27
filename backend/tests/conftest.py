@@ -24,6 +24,11 @@ from app.db.session import get_db
 from app.main import create_app
 from app.services.auth_service import login_throttle, register_limiter, reset_limiter
 from app.services.compute_service import heartbeat_throttle, pairing_limiter
+from app.worker.manager import (
+    worker_auth_limiter,
+    worker_enroll_limiter,
+    worker_heartbeat_limiter,
+)
 
 OWNER_PAYLOAD = {
     "name": "Ada Lovelace",
@@ -68,6 +73,9 @@ def test_env():
     reset_limiter.clear()
     heartbeat_throttle.clear()
     pairing_limiter.clear()
+    worker_auth_limiter.clear()
+    worker_enroll_limiter.clear()
+    worker_heartbeat_limiter.clear()
 
     with TestClient(application) as client:
         yield SimpleNamespace(client=client, session_factory=testing_session)
@@ -78,6 +86,9 @@ def test_env():
     reset_limiter.clear()
     heartbeat_throttle.clear()
     pairing_limiter.clear()
+    worker_auth_limiter.clear()
+    worker_enroll_limiter.clear()
+    worker_heartbeat_limiter.clear()
     engine.dispose()
 
 

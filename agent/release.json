@@ -1,0 +1,134 @@
+{
+  "name": "Genesis Compute Agent",
+  "version": "1.0.0",
+  "tag": "agent-v1.0.0",
+  "released_at": "2026-12-26",
+  "minimum_genesis_version": "0.9.0",
+  "protocol_version": 1,
+  "changelog": [
+    "First stable Genesis Compute Agent release (M5.1).",
+    "Adds a standalone Windows desktop window with connection, hardware, jobs, logs, limits, background mode, and update panels.",
+    "Pairs with Genesis using single-use, expiring pairing codes and stores only the issued worker credential in the per-user configuration folder.",
+    "Reports real CPU, RAM, disk, GPU, driver, CUDA, PyTorch, and runtime information; GPUs stay unavailable until CUDA is verified.",
+    "Runs only owner-authorized, allowlisted isolated jobs (hardware_test and training_smoke) with CPU, memory, disk, and time limits.",
+    "Checks, downloads, and SHA-256 verifies official updates without executing them silently.",
+    "Adds hardware compatibility checks and remote job controls to the Genesis Workers page and Training Center."
+  ],
+  "notes": [
+    "The Windows installer and portable ZIP are built for 64-bit Windows 10/11.",
+    "An optional Python installation with PyTorch is required only for PyTorch/CUDA verification and training probes; CPU-only jobs work without it.",
+    "The agent never enables Windows auto-start on its own. Background mode starts only when the user chooses it.",
+    "Linux packages are produced and smoke-tested on Ubuntu 22.04 by the GitHub Actions release workflow; they are not runtime-validated on Windows build hosts.",
+    "Official downloads are published from the Genesis server and GitHub Releases with SHA-256 checksums."
+  ],
+  "requirements": [
+    "Windows 10 or Windows 11, 64-bit (x64) for the desktop installer and portable ZIP.",
+    "At least 4 GB of RAM and 300 MB of free disk space for the agent and its isolated job workspace.",
+    "An HTTPS Genesis URL (plain HTTP is allowed only for localhost or when the user explicitly enables trusted local-network HTTP).",
+    "Optional for GPU verification and training probes: a 64-bit Python interpreter with PyTorch and compatible NVIDIA driver."
+  ],
+  "os_support": [
+    {
+      "os": "windows",
+      "os_label": "Windows 10/11 x64",
+      "arch": "x64",
+      "support": "official",
+      "details": "Installer (.exe) and portable ZIP (.zip). Built and smoke-tested on Windows 11 x64 for this release."
+    },
+    {
+      "os": "linux",
+      "os_label": "Linux x86_64",
+      "arch": "x64",
+      "support": "official-ci",
+      "details": "Portable tarball and .deb package are built and smoke-tested on Ubuntu 22.04 by the GitHub Actions release workflow. They are not runtime-validated on a Windows build host."
+    }
+  ],
+  "assets": [
+    {
+      "key": "windows-x64-installer",
+      "os": "windows",
+      "os_label": "Windows 10/11 x64",
+      "arch": "x64",
+      "kind": "installer",
+      "label": "Windows installer (.exe)",
+      "filename": "GenesisComputeAgent-{version}-windows-x64-setup.exe",
+      "description": "Official per-user installer. Installs Genesis Compute Agent without enabling Windows auto-start.",
+      "requirements": [
+        "Windows 10 or 11 x64",
+        "300 MB free disk space",
+        "No administrator rights required"
+      ],
+      "install_steps": [
+        "Download the installer and verify its SHA-256 checksum.",
+        "Run the .exe and follow the installer prompts.",
+        "Open Genesis Compute Agent from the Start menu.",
+        "In Genesis, open Workers, choose Add Worker, and copy the single-use pairing code.",
+        "Enter your Genesis URL and the pairing code in the agent, then click Connect."
+      ]
+    },
+    {
+      "key": "windows-x64-zip",
+      "os": "windows",
+      "os_label": "Windows 10/11 x64",
+      "arch": "x64",
+      "kind": "portable-zip",
+      "label": "Windows portable ZIP",
+      "filename": "GenesisComputeAgent-{version}-windows-x64-portable.zip",
+      "description": "Portable build of the same official agent. Extract and run GenesisComputeAgent.exe; nothing is installed system-wide.",
+      "requirements": [
+        "Windows 10 or 11 x64",
+        "300 MB free disk space"
+      ],
+      "install_steps": [
+        "Download the ZIP and verify its SHA-256 checksum.",
+        "Extract the ZIP to a folder you control.",
+        "Run GenesisComputeAgent.exe.",
+        "Enter the Genesis URL and the single-use pairing code from the Workers page.",
+        "Click Connect and complete hardware verification."
+      ]
+    },
+    {
+      "key": "linux-amd64-deb",
+      "os": "linux",
+      "os_label": "Linux x86_64 (Debian/Ubuntu)",
+      "arch": "x64",
+      "kind": "deb",
+      "label": "Linux package (.deb)",
+      "filename": "GenesisComputeAgent-{version}-linux-amd64.deb",
+      "description": "Debian/Ubuntu package built by the Linux release workflow. Installs a launcher named genesis-compute-agent.",
+      "requirements": [
+        "Debian or Ubuntu x86_64",
+        "Python not required for CPU-only jobs",
+        "Optional Python with PyTorch for GPU verification"
+      ],
+      "install_steps": [
+        "Download the .deb and verify its SHA-256 checksum.",
+        "Install with: sudo apt install ./GenesisComputeAgent-1.0.0-linux-amd64.deb",
+        "Run genesis-compute-agent from your application menu or terminal.",
+        "Enter the Genesis URL and the single-use pairing code from the Workers page.",
+        "Click Connect and complete hardware verification."
+      ]
+    },
+    {
+      "key": "linux-amd64-tar",
+      "os": "linux",
+      "os_label": "Linux x86_64 (portable)",
+      "arch": "x64",
+      "kind": "portable-tar",
+      "label": "Linux portable tarball",
+      "filename": "GenesisComputeAgent-{version}-linux-amd64-portable.tar.gz",
+      "description": "Portable Linux x86_64 build produced by the release workflow. Extract and run GenesisComputeAgent/GenesisComputeAgent.",
+      "requirements": [
+        "Linux x86_64 with GTK/Tk libraries for the window",
+        "Optional Python with PyTorch for GPU verification"
+      ],
+      "install_steps": [
+        "Download the tarball and verify its SHA-256 checksum.",
+        "Extract with: tar -xzf GenesisComputeAgent-1.0.0-linux-amd64-portable.tar.gz",
+        "Run ./GenesisComputeAgent/GenesisComputeAgent.",
+        "Enter the Genesis URL and the single-use pairing code from the Workers page.",
+        "Click Connect and complete hardware verification."
+      ]
+    }
+  ]
+}

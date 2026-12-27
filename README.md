@@ -62,7 +62,16 @@ monitoring-only and never starts training jobs.
 
 ## What works in this build
 
-### M5 — Security, Google Drive and guided learning
+### M5.1 - Genesis Compute Agent (v1.0.0)
+
+- **Standalone Compute Agent** - a small agent that runs on a computer you own without the full Genesis application or PostgreSQL. It pairs with a one-time, expiring pairing code, reports real CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime data, and runs only the owner-authorized isolated jobs that you send from Genesis. Full guide: [docs/COMPUTE_AGENT.md](docs/COMPUTE_AGENT.md).
+- **Workers page integration** - Add Worker wizard (identity, pairing code, device pairing, hardware verification), single-use pairing codes with regeneration, worker lifecycle controls, hardware compatibility checks, remote agent jobs with progress/results/cancellation, and a Download Official Agent panel with OS selector, requirements, install steps, version, release notes, and SHA-256 checksums. Raw worker tokens are never shown in the UI.
+- **Training Center integration** - compatibility checks for RAM, VRAM, PyTorch, and CUDA; only owner-assigned compatible workers can receive authorized remote jobs; nothing starts automatically.
+- **Verified updates** - the agent can check for updates, download the matching platform artifact, verify the release SHA-256 and artifact identity, and never execute an unverified update.
+- **Release automation** - `.github/workflows/agent-release.yml` builds Windows installer/portable ZIP and Linux `.deb`/tarball, smoke-tests binaries and packages, generates `SHA256SUMS.txt`, `agent-release-metadata.json`, and `RELEASE_NOTES.md`, and publishes a GitHub Release on `agent-v*` tags.
+- **Interactive tutorials** - new Compute Agent lessons with UI-faithful visuals, arrows, and an interactive mode with step-jump buttons and direct step selection.
+
+### M5 - Security, Google Drive and guided learning
 
 - **Role permissions in the backend** — public, authenticated user, administrator and owner.
   Server hardware, diagnostics, security audit and user administration are admin/owner-only at the
@@ -1098,6 +1107,9 @@ Copy `backend/.env.example` to `backend/.env` to change defaults. Every setting 
 | `GENESIS_COOKIE_SECURE` | `false` | Must be `true` in production unless `GENESIS_ALLOW_INSECURE_HTTP=true` (HTTP/IP, no domain) |
 | `GENESIS_ALLOW_INSECURE_HTTP` | `false` | Explicit opt-in for plain HTTP without domain/TLS; cookies are not Secure |
 | `GENESIS_FRONTEND_DIR` | empty | Optional built frontend directory served by the API as a single-origin web app |
+| `GENESIS_AGENT_DIST_DIR` | empty (defaults to `<repo>/agent/dist`) | Directory with the compiled Compute Agent release artifacts served by `/api/v1/agent/download/*` |
+| `GENESIS_AGENT_GITHUB_REPO` | `redredtidxd/GCG-Genesis` | Repository slug used for release page and download URLs |
+| `GENESIS_AGENT_RELEASE_TAG` | `agent-v1.0.0` | Tag used when the release manifest has none |
 | `GENESIS_SESSION_TTL_HOURS` | `168` | Session lifetime in hours |
 | `GENESIS_LOG_LEVEL` | `INFO` | Log verbosity |
 | `GENESIS_EXPOSE_DOCS` | `true` (development) | Serve or hide `/api/v1/docs` and `/api/v1/openapi.json`. In production it defaults to `false` unless set explicitly |

@@ -75,33 +75,49 @@ def _linux_cpu_model() -> str:
 
 def _windows_physical_cores() -> int | None:
     try:
-        relation_processor_core = 0
-        length = ctypes.c_ulong(0)
         kernel32 = ctypes.windll.kernel32
-        if not kernel32.GetLogicalProcessorInformation(None, ctypes.byref(length)):
-            if ctypes.get_last_error() not in (122,):
-                return None
-        count = length.value // 8 if length.value else 0
-        if count <= 0:
-            return None
-        # SYSTEM_LOGICAL_PROCESSOR_INFORMATION is 8 bytes on 32-bit and 16 on 64-bit
-        # (processor mask + relationship + union padding). Use fixed 24/48 byte buffer.
-        entry_size = ctypes.sizeof(ctypes.c_void_p) * 2 + 16
-        buffer = (ctypes.c_byte * (entry_size * count))()
-        length = ctypes.c_ulong(len(buffer))
-        if not kernel32.GetLogicalProcessorInformation(buffer, ctypes.byref(length)):
-            return None
-        cores = 0
-        for index in range(count):
-            base = index * entry_size
-            # relationship is at offset sizeof(ULONG_PTR) in the struct
-            offset = ctypes.sizeof(ctypes.c_void_p)
-            relationship = int.from_bytes(
-                bytes(buffer[base + offset : base + offset + 4]), "little", signed=False
-            )
-            if relationship == relation_processor_core:
-                cores += 1
-        return cores or None
+        GetLogicalProcessorInformationEx = kernel32.GetLogicalProcessorInformationEx
+        GetLogicalProcessorInformationEx.argtypes = [
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_ulong),
+        ]
+        GetLogicalProcessorInformationEx.restype = ctypes.c_int
+        length = ctypes.c_ulong(0)
+        GetLogicalProcessorInformationEx(0, None, ctypes.byref(length))
+        if length.value > 0:
+            buffer = (ctypes.c_byte * length.value)()
+            actual = ctypes.c_ulong(length.value)
+            if GetLogicalProcessorInformationEx(0, buffer, ctypes.byref(actual)):
+                raw = bytes(buffer)
+                offset = 0
+                cores = 0
+                while offset + 8 <= len(raw):
+                    relationship = int.from_bytes(raw[offset : offset + 4], "little")
+                    size = int.from_bytes(raw[offset + 4 : offset + 8], "little")
+                    if size <= 0:
+                        break
+                    if relationship == 0:
+                        cores += 1
+                    offset += size
+                if cores > 0:
+                    return cores
+    except Exception:
+        pass
+    # Real PowerShell/CIM fallback (e.g. if the Win32 call is unavailable).
+    try:
+        output = _run_quiet(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum",
+            ],
+            timeout=12,
+        )
+        value = int(str(output or "").strip().splitlines()[0])
+        return value if value > 0 else None
     except Exception:
         return None
 
@@ -586,4 +602,3 @@ def collect_utilization(process_status: str = "idle", work_path: str | None = No
         ],
         "process_status": process_status,
     }
-                                                                                                                                                                                                                                                                                                                                                                                               

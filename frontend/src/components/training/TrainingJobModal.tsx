@@ -12,6 +12,7 @@ import {
   modelsApi,
   projectsApi,
   tokenizersApi,
+  workersApi,
 } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import {
@@ -32,6 +33,7 @@ import type {
   TrainingLrSchedule,
   TrainingPrecision,
   TrainingStrategyKey,
+  WorkerCompatibilityItem,
 } from '@/lib/types';
 
 const FORM_ID = 'training-job-form';
@@ -203,6 +205,9 @@ export function TrainingJobModal({
   const [tokenizerId, setTokenizerId] = useState('');
   const [contextLoading, setContextLoading] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
+  const [workerCompat, setWorkerCompat] = useState<WorkerCompatibilityItem[]>([]);
+  const [workerCompatLoading, setWorkerCompatLoading] = useState(false);
+  const [workerCompatError, setWorkerCompatError] = useState<string | null>(null);
 
   const strategies =
     capabilities?.strategies ?? [
@@ -297,6 +302,37 @@ export function TrainingJobModal({
       });
     return () => controller.abort();
   }, [open, projectId]);
+
+  const requiresVerifiedCuda = form.device.startsWith('cuda');
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setWorkerCompatLoading(true);
+    workersApi
+      .compatibility({
+        require_torch: true,
+        require_cuda: requiresVerifiedCuda,
+        signal: controller.signal,
+      })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setWorkerCompat(response.items);
+        setWorkerCompatError(null);
+        setWorkerCompatLoading(false);
+      })
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
+        setWorkerCompat([]);
+        setWorkerCompatError(
+          caught instanceof ApiError
+            ? caught.message
+            : 'Worker compatibility could not be checked.',
+        );
+        setWorkerCompatLoading(false);
+      });
+    return () => controller.abort();
+  }, [open, requiresVerifiedCuda]);
 
   useEffect(() => {
     if (!open || !modelId) {
@@ -1286,10 +1322,54 @@ export function TrainingJobModal({
             </div>
           </div>
           <div className="rounded-md border border-line bg-canvas px-3.5 py-3 text-[11.5px] leading-5 text-muted">
-            <p className="font-medium text-ink">Detected on this API host</p>
+            <p className="font-medium text-ink">Owner workers compatible with these requirements</p>
+            <p className="mt-1">
+              Only online workers in your workspace that pass RAM, VRAM, PyTorch, and CUDA checks
+              are eligible. A compatible worker never starts a job when it connects; the job is
+              scheduled only after you queue it and press Start training in the Training Center.
+            </p>
+            {workerCompatError ? (
+              <p className="mt-2 text-warning-bright">{workerCompatError}</p>
+            ) : workerCompatLoading ? (
+              <p className="mt-2 font-mono text-[10.5px] text-faint">Checking your workers...</p>
+            ) : workerCompat.length === 0 ? (
+              <p className="mt-2 text-faint">
+                No workers are registered in your workspace yet. You can queue this job, but it
+                cannot start until a compatible worker is paired and online.
+              </p>
+            ) : (
+              <>
+                <p className="mt-2 font-mono text-[10.5px] text-subtle">
+                  {workerCompat.filter((item) => item.compatible && item.online).length} online and
+                  compatible - {workerCompat.filter((item) => item.compatible).length} compatible -{' '}
+                  {workerCompat.length} total
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {workerCompat.map((item) => (
+                    <li
+                      key={item.worker_id}
+                      className="rounded border border-line bg-surface px-2.5 py-1.5 text-[11px] leading-4"
+                    >
+                      <span className="font-medium text-ink">{item.display_name}</span>{' '}
+                      <span className="text-faint">
+                        {item.online ? 'online' : 'offline'} -{' '}
+                        {item.compatible ? 'compatible' : 'not compatible'}
+                      </span>
+                      {item.reasons.length > 0 ? (
+                        <span className="mt-0.5 block text-warning-bright">
+                          {item.reasons.join(' ')}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          <div className="rounded-md border border-line bg-canvas px-3.5 py-3 text-[11.5px] leading-5 text-muted">
+            <p className="font-medium text-ink">Detected on this Genesis host</p>
             <p className="mt-1">
               {hardware?.message ?? 'Hardware detection is loading from the backend capabilities endpoint.'}
-              {hardware?.hostname ? ` · host ${hardware.hostname}` : ''}
             </p>
             <p className="mt-1 font-mono text-[10.5px] text-faint">
               torch {hardware?.torch_version ?? 'not installed'} · CUDA{' '}

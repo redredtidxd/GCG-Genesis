@@ -86,6 +86,51 @@ Production rejects `console` at configuration time.
 | Scheduler | `GET /scheduler/status`, `POST /scheduler/reconcile` | Real queue/worker state and explicit reasons |
 | Compute / GPU Watcher | `GET/POST /compute/environments`, `POST /compute/environments/{id}/pairing-codes`, `GET /compute/summary`, `POST /compute/agent/pair`, `/heartbeat`, `/disconnect` | Agents report real hardware; availability rules are strict |
 | WebSocket | `/ws/events` | Session-authenticated event stream with replay/heartbeat/rate limit |
+| Compute Agent release catalog | `GET /agent/releases/latest`, `GET /agent/download/{key}` | Release version, tag, requirements, changelog, notes, OS support, and per-asset availability, SHA-256, size, download URL, and GitHub release URL |
+| Remote compute jobs (M5.1) | `GET/POST /workers`, `POST /workers/{id}/pairing-code`, `GET /workers/compatibility`, `GET/POST /workers/{id}/remote-jobs`, `POST /workers/{id}/remote-jobs/{jobId}/cancel`, `GET /workers/{id}/events`, `GET /workers/{id}/jobs`, `POST /workers/{id}/rotate-credentials`, `POST /workers/{id}/enable`, `/disable`, `/drain`, `/revoke` | One-time pairing codes, hashed worker credentials, real hardware compatibility checks, and allowlisted isolated jobs (`hardware_test`, `training_smoke`) |
+
+### Compute Agent release catalog and remote compute jobs
+
+Release endpoints:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/agent/releases/latest` | Release version, tag, requirements, changelog, notes, OS support, and per-asset availability, SHA-256, size, download URL, and GitHub release URL. |
+| GET | `/agent/download/{key}` | Download an installed artifact. Sets `X-Checksum-SHA256` and `X-Agent-Artifact`. Returns 404 when the asset is not installed. |
+
+Remote compute job endpoints (owner session; writes need CSRF):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/workers` | List owner-scoped registered workers |
+| POST | `/workers` | Register a worker; returns a one-time enrollment token |
+| GET | `/workers/compatibility` | List workers with RAM, VRAM, PyTorch, and CUDA compatibility reasons |
+| POST | `/workers/{id}/pairing-code` | Issue a single-use, expiring pairing code for a pending or offline worker |
+| GET | `/workers/{id}` | Read worker hardware, capabilities, utilization, and availability |
+| GET | `/workers/{id}/remote-jobs` | List isolated jobs sent to the worker |
+| POST | `/workers/{id}/remote-jobs` | Create one isolated job (`hardware_test` or `training_smoke`) |
+| GET | `/workers/{id}/remote-jobs/{jobId}` | Read one isolated job, progress, and result |
+| POST | `/workers/{id}/remote-jobs/{jobId}/cancel` | Cancel a queued job or request cancellation of a running one |
+| GET | `/workers/{id}/events` | Worker event history |
+| GET | `/workers/{id}/jobs` | List training jobs assigned to the worker |
+| POST | `/workers/{id}/rotate-credentials` | Rotate a worker credential; previous tokens are revoked |
+| POST | `/workers/{id}/enable` | Enable a worker and clear maintenance mode |
+| POST | `/workers/{id}/disable` | Disable a worker so it receives no new jobs |
+| POST | `/workers/{id}/drain` | Put a worker in drain/maintenance mode |
+| POST | `/workers/{id}/revoke` | Revoke a worker and all of its credentials |
+
+Worker-authenticated protocol endpoints (bearer worker token):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/workers/enroll` | Exchange a one-time enrollment token for a worker credential |
+| GET | `/workers/me` | Read the authenticated worker record |
+| POST | `/workers/heartbeat` | Report utilization and the current task for the worker |
+| POST | `/workers/me/rotate` | Worker self-service credential rotation |
+| POST | `/workers/me/offline` | Report a graceful worker shutdown |
+| GET | `/workers/me/jobs/next` | Claim the next owner-authorized isolated job |
+| POST | `/workers/me/jobs/{id}/progress` | Report bounded progress for a running isolated job |
+| POST | `/workers/me/jobs/{id}/result` | Submit the validated result for a finished isolated job |
 
 ## Import Manager and uNexus
 

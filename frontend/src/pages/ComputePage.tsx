@@ -344,8 +344,8 @@ function PairingPanel({
       <p className="mt-3 text-[12px] leading-5 text-muted">{pairing.message}</p>
       <p className="mt-1 text-[11.5px] leading-5 text-faint">
         Expires {formatDateTime(pairing.pairing_expires_at)} ({pairing.pairing_code_ttl_minutes}{' '}
-        minutes). In Colab, open <span className="font-mono">agent/colab_genesis_agent.ipynb</span>,
-        set your Genesis URL, enter this code, and run the agent cell. Only this authorized agent
+        minutes). In your own Colab notebook, open the official Genesis Colab agent notebook, enter
+        your reachable Genesis URL and this code, and run the agent cell. Only this authorized agent
         reports hardware; it never starts jobs or accesses your Google account.
       </p>
     </section>

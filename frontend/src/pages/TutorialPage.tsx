@@ -11,8 +11,10 @@ import {
   Database,
   FlaskConical,
   Lock,
+  Play,
   Search,
   SearchX,
+  Sparkles,
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
@@ -105,6 +107,12 @@ function LessonCard({
           <Badge tone="outline">Planned · Phase {lesson.phase}</Badge>
         ) : locked ? (
           <Badge tone="warning">Requirement</Badge>
+        ) : null}
+        {lesson.guide && lesson.guide.length > 0 ? (
+          <Badge tone="accent">
+            <Play size={10} aria-hidden="true" />
+            Interactive
+          </Badge>
         ) : null}
         {completed && !planned ? (
           <Badge tone="success">
@@ -336,6 +344,38 @@ export function TutorialPage() {
             </div>
           </section>
 
+          <section
+            className="panel flex flex-col gap-4 border-accent/30 bg-accent-soft/25 p-5 lg:flex-row lg:items-center lg:justify-between"
+            aria-labelledby="featured-guide-heading"
+          >
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-accent/40 bg-accent-soft text-accent-bright">
+                <Sparkles size={18} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="eyebrow">Featured interactive tutorial</p>
+                <h2
+                  id="featured-guide-heading"
+                  className="mt-1 text-[15px] font-semibold tracking-[-0.01em] text-ink"
+                >
+                  Connect Your Computer to Genesis
+                </h2>
+                <p className="mt-1 max-w-2xl text-[12.5px] leading-5 text-muted">
+                  Step through installing Genesis Compute Agent on your own computer, pairing it with
+                  a single-use code, verifying real GPU and CUDA values, sending isolated jobs, and
+                  disconnecting or revoking access safely.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/tutorial/connect-your-computer-to-genesis"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-2 self-start rounded-md bg-accent px-3.5 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas lg:self-auto"
+            >
+              <Play size={14} aria-hidden="true" />
+              Open interactive guide
+            </Link>
+          </section>
+
           <section className="panel overflow-hidden" aria-labelledby="learning-path-heading">
             <div className="flex flex-col gap-1 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -343,12 +383,12 @@ export function TutorialPage() {
                   Beginner learning path
                 </h2>
                 <p className="mt-1 text-[12px] leading-5 text-muted">
-                  Ten steps from an empty workspace to preserved checkpoints. Steps after the
-                  current build are marked Planned.
+                  {LEARNING_PATH.length} steps from an empty workspace to preserved checkpoints.
+                  Steps after the current build are marked Planned.
                 </p>
               </div>
               <Badge tone="outline" className="h-6 self-start sm:self-auto">
-                10 steps
+                {LEARNING_PATH.length} steps
               </Badge>
             </div>
             <ol className="divide-y divide-line">

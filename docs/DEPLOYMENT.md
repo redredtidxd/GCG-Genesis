@@ -95,6 +95,9 @@ the port allowed in their security group.
 | `GENESIS_ALLOWED_HOSTS` | host + `127.0.0.1,localhost` | Host header allow-list. |
 | `GENESIS_ARTIFACT_ROOT` | `/var/lib/genesis/artifacts` | Shared by API and workers. |
 | `GENESIS_FRONTEND_DIR` | `/opt/genesis/frontend/dist` | Built UI served by the API. |
+| `GENESIS_AGENT_DIST_DIR` | empty (defaults to `<repo>/agent/dist`) | Directory with the compiled Compute Agent release artifacts served by `/api/v1/agent/download/*`. |
+| `GENESIS_AGENT_GITHUB_REPO` | `redredtidxd/GCG-Genesis` | Repository slug used for release page and download URLs. |
+| `GENESIS_AGENT_RELEASE_TAG` | `agent-v1.0.0` | Tag used when the release manifest has none. |
 | `GENESIS_AUTO_MIGRATE` | `false` | The systemd `ExecStartPre` runs `alembic upgrade head`. |
 | `GENESIS_EMAIL_DELIVERY` | `disabled` | Set `smtp` and `GENESIS_SMTP_*` to enable recovery/verification emails. |
 | `GENESIS_TRAINING_INLINE_EXECUTION` | `false` | Training runs in `genesis-worker`. |
@@ -185,6 +188,34 @@ cd /opt/genesis/backend
 ```
 
 Do not expose PostgreSQL publicly; use a private network or VPN.
+
+## 8.1 Compute Agent release distribution (optional)
+
+The backend can serve the official Genesis Compute Agent release artifacts through
+`GET /api/v1/agent/releases/latest` and `GET /api/v1/agent/download/{key}`. Each asset is
+available only when its file exists in the configured agent distribution directory.
+
+To publish the artifacts on the server:
+
+1. Build the release artifacts (Windows installer and portable ZIP on Windows; `.deb` and
+   portable tarball on Linux), or fetch the release bundle from the GitHub Release.
+2. Copy the artifact files into a directory, for example
+   `/opt/genesis/agent-dist/`.
+3. Set in the backend environment:
+
+```bash
+GENESIS_AGENT_DIST_DIR=/opt/genesis/agent-dist
+```
+
+4. Restart `genesis-api` and check:
+
+```bash
+curl -s http://127.0.0.1:8090/api/v1/agent/releases/latest
+# Returns version, tag, requirements, changelog, and asset availability.
+```
+
+The default directory is `<repo>/agent/dist`. Full build, install, pairing, and job details are
+in [COMPUTE_AGENT.md](COMPUTE_AGENT.md).
 
 ## 9. Docker option (PostgreSQL, no domain)
 

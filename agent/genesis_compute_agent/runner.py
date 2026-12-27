@@ -1091,7 +1091,14 @@ class AgentCore:
             )
             self.log("Update could not be downloaded: no artifact is hosted by the server.")
             return
-        preferred = ("windows-x64-zip", "windows-x64-exe", "linux-amd64-tar", "linux-amd64-deb")
+        # Prefer the official installer/deb package, then the portable archive.
+        preferred = (
+            "windows-x64-installer",
+            "windows-x64-zip",
+            "windows-x64-exe",
+            "linux-amd64-deb",
+            "linux-amd64-tar",
+        )
         assets.sort(key=lambda item: preferred.index(str(item.get("key"))) if str(item.get("key")) in preferred else 99)
         asset = assets[0]
         self._set(update_download={"status": "downloading", "filename": asset.get("filename"), "error": None})
@@ -1105,15 +1112,23 @@ class AgentCore:
             return
         payload = response.get("payload") or b""
         digest = hashlib.sha256(payload).hexdigest()
-        expected = str(asset.get("sha256") or "").lower()
-        header_digest = str(response.get("sha256_header") or "").lower()
-        if not expected or digest != expected or (header_digest and header_digest != digest):
-            self._set(update_download={"status": "error", "error": "SHA-256 verification failed. The download was discarded.", "filename": asset.get("filename")})
-            self.log("Update rejected: SHA-256 verification failed.")
+        expected = str(asset.get("sha256") or "").strip().lower()
+        header_digest = str(response.get("sha256_header") or "").strip().lower()
+        artifact_header = str(response.get("artifact_header") or "").strip()
+        expected_name = str(asset.get("filename") or "")
+        if (
+            len(expected) != 64
+            or any(ch not in "0123456789abcdef" for ch in expected)
+            or digest != expected
+            or (header_digest and header_digest != digest)
+            or (artifact_header and expected_name and artifact_header != expected_name)
+        ):
+            self._set(update_download={"status": "error", "error": "Update verification failed (SHA-256 or artifact identity mismatch). The download was discarded.", "filename": asset.get("filename")})
+            self.log("Update rejected: integrity or artifact identity verification failed.")
             return
         updates_dir = app_home() / "updates"
         updates_dir.mkdir(parents=True, exist_ok=True)
-        filename = re.sub(r"[^A-Za-z0-9._-]", "_", str(asset.get("filename") or "update.bin"))
+        filename = re.sub(r"[^A-Za-z0-9._-]", "_", expected_name or "update.bin")
         target = (updates_dir / filename).resolve()
         if target.parent != updates_dir.resolve():
             self._set(update_download={"status": "error", "error": "Invalid update filename.", "filename": filename})
@@ -1127,7 +1142,7 @@ class AgentCore:
                 "sha256": digest,
                 "size_bytes": len(payload),
                 "error": None,
-                "next_step": "Close Genesis Compute Agent and run the verified file to update. Native auto-install is not performed without a signed installer.",
+                "next_step": "The file was verified against the release manifest SHA-256 from your Genesis server and saved without running it. Close Genesis Compute Agent and open the downloaded installer or package yourself to update.",
             }
         )
-        self.log(f"Update {asset.get('filename')} downloaded and verified (SHA-256 {digest[:12]}...). Close the agent and run {target} to update.")
+        self.log(f"Update {asset.get('filename')} downloaded and verified (SHA-256 {digest[:12]}...). Close the agent and open {target} yourself to update.")

@@ -189,3 +189,33 @@ def test_planned_and_unknown_lessons_are_rejected(client, owner):
     # Tutorial progress does not add audit noise or change resource counts.
     assert client.get(f"{API}/audit").json()["total"] == 0
     assert client.get(f"{API}/tutorial/progress").json()["items"] == []
+
+
+def test_compute_agent_tutorial_lessons_can_be_completed(client, owner):
+    lessons = [
+        "connect-your-computer-to-genesis",
+        "worker-security-and-isolation",
+        "remote-jobs-and-cancellation",
+        "verified-agent-updates",
+        "reconnecting-and-revoking-workers",
+        "training-center-with-remote-workers",
+    ]
+    for lesson_id in lessons:
+        response = client.put(
+            f"{API}/tutorial/progress/{lesson_id}",
+            json={"completed": True},
+            headers=owner,
+        )
+        assert response.status_code == 200, response.text
+
+    completed = client.get(f"{API}/tutorial/progress").json()["items"]
+    assert {item["lesson_id"] for item in completed} == set(lessons)
+
+    for lesson_id in lessons:
+        cleared = client.put(
+            f"{API}/tutorial/progress/{lesson_id}",
+            json={"completed": False},
+            headers=owner,
+        )
+        assert cleared.status_code == 200, cleared.text
+    assert client.get(f"{API}/tutorial/progress").json()["items"] == []

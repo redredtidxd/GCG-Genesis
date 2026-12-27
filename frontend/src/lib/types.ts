@@ -1476,6 +1476,7 @@ export interface WorkerGpuInfo {
   utilization_percent?: number | null;
   temperature_c?: number | null;
   cuda_capability?: string | null;
+  driver_version?: string | null;
   available: boolean;
 }
 
@@ -1508,9 +1509,12 @@ export interface WorkerResponse {
   display_name: string;
   environment: WorkerEnvironment;
   status: WorkerStatus;
+  description: string;
+  tags: string[];
   enabled: boolean;
   maintenance_mode: boolean;
   heartbeat_fresh: boolean;
+  enrollment_expires_at: string | null;
   connection_status: string;
   hardware: {
     os_name: string | null;
@@ -1581,11 +1585,120 @@ export interface WorkerEnrollmentResponse {
   message: string;
 }
 
+export interface WorkerPairingCodeResponse {
+  worker_id: string;
+  name: string;
+  status: WorkerStatus;
+  enrollment_token: string;
+  enrollment_expires_at: string;
+  message: string;
+}
+
 export interface WorkerRotateResponse {
   worker_id: string;
   worker_token: string;
   token_expires_at: string;
   message: string;
+}
+
+export type RemoteJobKind = 'hardware_test' | 'training_smoke';
+export type RemoteJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface RemoteJobResponse {
+  id: string;
+  worker_id: string;
+  kind: RemoteJobKind;
+  status: RemoteJobStatus;
+  progress: number;
+  progress_message: string;
+  result: Record<string, unknown> | null;
+  error_code: string | null;
+  error_message: string | null;
+  cancel_requested: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface RemoteJobListResponse {
+  items: RemoteJobResponse[];
+  total: number;
+}
+
+export interface RemoteJobCreateInput {
+  kind: RemoteJobKind;
+  duration_seconds?: number;
+  steps?: number;
+  device?: 'auto' | 'cpu' | 'cuda';
+}
+
+export interface WorkerCompatibilityItem {
+  worker_id: string;
+  name: string;
+  display_name: string;
+  status: WorkerStatus;
+  environment: WorkerEnvironment;
+  online: boolean;
+  compatible: boolean;
+  reasons: string[];
+  cpu_count: number | null;
+  ram_total_mb: number | null;
+  ram_free_mb: number | null;
+  gpu_count: number;
+  vram_total_mb: number | null;
+  vram_free_mb: number | null;
+  cuda_available: boolean;
+  torch_installed: boolean;
+  torch_version: string | null;
+  worker_version: string | null;
+  last_heartbeat_at: string | null;
+}
+
+export interface WorkerCompatibilityResponse {
+  items: WorkerCompatibilityItem[];
+  total: number;
+}
+
+export interface AgentReleaseAsset {
+  key: string;
+  os: string;
+  os_label: string;
+  arch: string;
+  kind: string;
+  label: string;
+  filename: string;
+  description: string;
+  requirements: string[];
+  install_steps: string[];
+  available: boolean;
+  size_bytes: number | null;
+  sha256: string | null;
+  download_url: string | null;
+  github_url: string | null;
+}
+
+export interface AgentOsSupport {
+  os: string;
+  os_label: string;
+  arch: string;
+  support: string;
+  details: string;
+}
+
+export interface AgentReleaseResponse {
+  name: string;
+  version: string;
+  tag: string;
+  released_at: string | null;
+  minimum_genesis_version: string | null;
+  protocol_version: number;
+  changelog: string[];
+  notes: string[];
+  requirements: string[];
+  os_support: AgentOsSupport[];
+  release_page: string | null;
+  assets: AgentReleaseAsset[];
+  available: boolean;
 }
 
 export interface WorkerEvaluation {

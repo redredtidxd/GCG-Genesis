@@ -116,8 +116,8 @@ class Settings(BaseSettings):
 
     # M5.1 Genesis Compute Agent distribution and release metadata.
     # GENESIS_AGENT_DIST_DIR points to compiled release artifacts served by the
-    # public /agent/download endpoints. The installer populates this directory
-    # from GitHub Releases; when a file is absent the UI reports it as unavailable.
+    # public /agent/download endpoints. Operators populate this directory from the
+    # verified release bundle; when a file is absent the UI reports it as unavailable.
     agent_dist_dir: str = ""
     agent_github_repo: str = "redredtidxd/GCG-Genesis"
     agent_release_tag: str = "agent-v1.0.0"

@@ -367,19 +367,14 @@ export function GoogleDrivePage() {
           {!status.configured ? (
             <div className="border-t border-line p-4">
               <Alert variant="warning">
-                <p className="font-medium">Google Drive OAuth is not configured on this server.</p>
+                <p className="font-medium">Google Drive is not configured for this Genesis workspace yet.</p>
                 <p className="mt-1">
-                  Add these environment variables to the server environment file and restart{' '}
-                  <code className="font-mono">genesis-api</code>:
+                  Ask the workspace administrator to finish the Google Drive integration setup, then
+                  try again. No server settings are managed from this page.
                 </p>
-                <ul className="mt-1.5 list-disc pl-4 font-mono text-[11px]">
-                  {status.missing_config.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
                 <p className="mt-1.5">
-                  Create an OAuth 2.0 Client ID (Web application) in Google Cloud Console and add the
-                  redirect URI shown below.
+                  An administrator creates an OAuth 2.0 Client ID (Web application) in Google Cloud
+                  Console and registers the redirect URI shown below.
                 </p>
               </Alert>
             </div>
@@ -393,11 +388,10 @@ export function GoogleDrivePage() {
                   HTTPS is required for Google OAuth on a public host
                 </p>
                 <p className="mt-1">
-                  Google only accepts HTTPS callback URLs for non-localhost hosts. This instance
-                  currently uses HTTP, so the connection cannot start yet. Configure a domain with
-                  TLS, then set <code className="font-mono">GENESIS_GOOGLE_DRIVE_REDIRECT_URI</code>{' '}
-                  to the HTTPS callback URL. Plain HTTP is also not adequate for entering Google
-                  credentials on a public network.
+                  Google only accepts HTTPS callback URLs for non-localhost hosts. This Genesis
+                  address currently uses HTTP, so the connection cannot start yet. Ask the workspace
+                  administrator to enable HTTPS and register the HTTPS callback URL. Plain HTTP is
+                  also not adequate for entering Google credentials on a public network.
                 </p>
               </Alert>
             </div>

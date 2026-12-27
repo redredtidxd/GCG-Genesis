@@ -14,6 +14,7 @@ description, not a legal opinion or a compliance certification.
 | Pipeline artifacts, training jobs, metrics, errors, checkpoints | Database + artifact store | Reproducible training |
 | Workers, enrollment metadata, hardware capabilities, GPU telemetry timestamps | Database | Scheduling and monitoring |
 | Compute environments and GPU snapshots reported by agents | Database | GPU Watcher |
+| Compute Agent release metadata, artifact checksums, and installed release files | Database and configured agent distribution directory | Serving verified official agent downloads |
 | Import records, provenance, compatibility reports | Database | Traceability |
 | Audit events (auth and admin actions) | Database | Security review |
 | Tutorial progress (completed lessons) | Database | Learning workflow |
@@ -45,6 +46,10 @@ Genesis itself does not send analytics or data to GCG.
   metadata with the API, and uses the configured database/artifact storage. Jobs run
   where the worker runs; dataset and checkpoint bytes are read from shared storage, not
   uploaded to a third party.
+- **Compute Agent (M5.1):** the standalone agent sends only its version, real hardware and
+  runtime reports, and the owner-authorized isolated job state, progress, and result data to
+  the configured Genesis URL. It does not send files, personal data, credentials, commands,
+  or datasets.
 - **SMTP provider:** your configured mail server receives the recipient email, subject,
   and recovery/verification link body. Nothing else is sent by Genesis.
 - **Reverse proxy / hosting provider:** normal network metadata (IP, TLS) is processed by

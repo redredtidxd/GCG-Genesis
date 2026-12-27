@@ -279,7 +279,7 @@ export function SystemPage() {
                 Public service status
               </h2>
               <p className="mt-1 text-[12px] leading-5 text-muted">
-                Availability and public application version only. No VPS or configuration details.
+                Availability and public application version only. No host or configuration details.
               </p>
             </div>
             <dl className="divide-y divide-line px-5">
@@ -491,10 +491,9 @@ export function SystemPage() {
                         HTTP is not adequate for entering credentials on a public network.
                       </p>
                       <p className="mt-1">
-                        Use a VPN now, or add a domain and TLS certificate, then set{' '}
-                        <code className="font-mono text-[11px]">GENESIS_COOKIE_SECURE=true</code>,{' '}
-                        <code className="font-mono text-[11px]">GENESIS_ALLOW_INSECURE_HTTP=false</code>{' '}
-                        and an HTTPS <code className="font-mono text-[11px]">GENESIS_PUBLIC_APP_URL</code>.
+                        Use a private network now, or ask the workspace administrator to add a domain
+                        and TLS certificate, then enable secure session cookies and an HTTPS public
+                        address for Genesis.
                       </p>
                     </Alert>
                   ) : null}
@@ -533,11 +532,11 @@ export function SystemPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
               <div>
                 <h2 id="hardware-heading" className="text-[13px] font-medium text-ink">
-                  Local hardware detected on this backend host
+                  Local hardware detected on this Genesis host
                 </h2>
                 <p className="mt-1 text-[12px] leading-5 text-muted">
-                  {hardware.hostname || 'Unknown host'} · {hardware.os_name} · {hardware.architecture}.
-                  Values come from the operating system, PyTorch, and nvidia-smi when available.
+                  {hardware.os_name} · {hardware.architecture}. Values come from the operating
+                  system, PyTorch, and nvidia-smi when available.
                 </p>
               </div>
               <Button variant="secondary" size="sm" onClick={() => setReloadKey((key) => key + 1)}>
@@ -615,7 +614,7 @@ export function SystemPage() {
               {hardware.gpus.length === 0 ? (
                 <div className="mt-2 flex items-start gap-2.5 rounded-md border border-dashed border-line px-3.5 py-3 text-[12px] leading-5 text-muted">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-                  No GPU was detected on this backend host. CPU is available when PyTorch is
+                  No GPU was detected on this Genesis host. CPU is available when PyTorch is
                   installed. Genesis does not simulate a GPU or invent VRAM.
                 </div>
               ) : (
@@ -679,7 +678,7 @@ export function SystemPage() {
             <p className="flex items-start gap-2 text-[12px] leading-5">
               <ShieldCheck size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               Remote and desktop clients report their own hardware through authorized workers or the
-              official GPU Watcher agent. Hardware on this page is the backend host only.
+              official GPU Watcher agent. Hardware on this page belongs to this Genesis instance.
             </p>
           </Alert>
         </>

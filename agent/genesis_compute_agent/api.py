@@ -69,6 +69,7 @@ class AgentApi:
                     return {
                         "payload": payload,
                         "sha256_header": response.headers.get("X-Checksum-SHA256"),
+                        "artifact_header": response.headers.get("X-Agent-Artifact"),
                         "content_type": response.headers.get("Content-Type"),
                     }
                 if not payload:

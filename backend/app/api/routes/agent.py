@@ -24,6 +24,7 @@ def latest_agent_release() -> dict:
 )
 def download_agent_artifact(asset_key: str) -> FileResponse:
     path, filename = agent_release_service.resolve_asset_file(asset_key)
+    digest = agent_release_service.file_sha256(path)
     return FileResponse(
         path,
         media_type="application/octet-stream",
@@ -32,5 +33,6 @@ def download_agent_artifact(asset_key: str) -> FileResponse:
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             "X-Agent-Artifact": filename,
+            "X-Checksum-SHA256": digest,
         },
     )

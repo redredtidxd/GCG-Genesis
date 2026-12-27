@@ -271,7 +271,7 @@ export function UnexusModal({
               </form>
             ) : (
               <Alert variant="info">
-                No import can run from this state. An administrator can configure an authorized read-only source with GENESIS_UNEXUS_SOURCE_DIR containing the original tokenizer.json. Real compatibility stays unverified until then.
+                No import can run from this state. An administrator can configure an authorized read-only source containing the original tokenizer.json. Real compatibility stays unverified until then.
               </Alert>
             )}
           </>

@@ -1,0 +1,417 @@
+name: Genesis Compute Agent Release
+
+on:
+  push:
+    tags:
+      - 'agent-v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub Release when dispatched from an agent-v* tag ref
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: agent-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate-manifest:
+    name: Validate release manifest and tag
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+      tag: ${{ steps.manifest.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check manifest, version, and tag
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          manifest = json.loads(Path("agent/release.json").read_text(encoding="utf-8"))
+          version = str(manifest.get("version") or "").strip()
+          tag = str(manifest.get("tag") or "").strip()
+          if not version:
+              sys.exit("agent/release.json has no version")
+          if tag != f"agent-v{version}":
+              sys.exit(f"agent/release.json tag {tag!r} must equal 'agent-v{version}'")
+          init_text = Path("agent/genesis_compute_agent/__init__.py").read_text(encoding="utf-8")
+          if f'AGENT_VERSION = "{version}"' not in init_text:
+              sys.exit(f"agent/release.json version {version} does not match AGENT_VERSION")
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              ref_name = os.environ.get("GITHUB_REF_NAME", "")
+              if ref_name != tag:
+                  sys.exit(f"Pushed tag {ref_name!r} does not match manifest tag {tag!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"version={version}\n")
+              handle.write(f"tag={tag}\n")
+          print(f"Manifest valid: {manifest.get('name')} {version} ({tag})")
+          PY
+
+      - name: Run agent core unit tests
+        shell: bash
+        run: python3 -m unittest discover -s agent/tests -v
+
+  windows-x64:
+    name: Build and smoke-test Windows x64 artifacts
+    needs: validate-manifest
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller and Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check --upgrade pip
+          python -m pip install --disable-pip-version-check "pyinstaller==6.22.2"
+          choco install innosetup --no-progress -y
+          $candidates = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe',
+            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            throw 'ISCC.exe was not found after installing Inno Setup.'
+          }
+          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "ISCC_EXE=$iscc`n")
+          Write-Host "Using ISCC.exe at $iscc"
+
+      - name: Run agent core unit tests
+        shell: pwsh
+        run: python -m unittest discover -s agent/tests -v
+
+      - name: Build Windows installer and portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python agent/build_agent.py --target windows
+
+      - name: Smoke-test Windows binaries, ZIP, installer, and uninstaller
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate-manifest.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:VERSION
+
+          function Assert-VersionOutput {
+            param([string]$Executable, [string]$Label)
+            $output = (& $Executable --version | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) {
+              throw "$Label --version exited with $LASTEXITCODE"
+            }
+            if (-not $output.Contains("Genesis Compute Agent $version")) {
+              throw "$Label --version output mismatch: $output"
+            }
+            Write-Host "$Label --version: $output"
+          }
+
+          $built = Resolve-Path 'agent/dist/build/GenesisComputeAgent.exe'
+          Assert-VersionOutput -Executable $built -Label 'Built executable'
+          $help = (& $built --help | Out-String)
+          if ($LASTEXITCODE -ne 0 -or -not $help.Contains('--detect-hardware')) {
+            throw 'Built executable --help failed.'
+          }
+          $hardwareRaw = (& $built --detect-hardware | Out-String)
+          if ($LASTEXITCODE -ne 0) {
+            throw "Built executable --detect-hardware exited with $LASTEXITCODE"
+          }
+          $hardware = $hardwareRaw | ConvertFrom-Json
+          if (-not $hardware.agent_version) {
+            throw 'Hardware detection did not report agent_version.'
+          }
+          if ([int]$hardware.capabilities.cpu_count -lt 1) {
+            throw 'Hardware detection did not report real CPU count.'
+          }
+          if ([int]$hardware.capabilities.ram_total_mb -lt 128) {
+            throw 'Hardware detection did not report real RAM.'
+          }
+          Write-Host ("Hardware detection: {0} logical CPUs, {1} MB RAM, {2} GPU(s)" -f `
+            $hardware.capabilities.cpu_count, $hardware.capabilities.ram_total_mb, @($hardware.capabilities.gpu_info).Count)
+
+          $zip = Get-ChildItem 'agent/dist/GenesisComputeAgent-*-windows-x64-portable.zip' |
+            Select-Object -First 1
+          if (-not $zip) { throw 'Portable ZIP was not produced.' }
+          $portableDir = Join-Path $env:RUNNER_TEMP 'agent-portable'
+          if (Test-Path $portableDir) { Remove-Item $portableDir -Recurse -Force }
+          Expand-Archive -Path $zip.FullName -DestinationPath $portableDir
+          if (-not (Test-Path (Join-Path $portableDir 'README.txt'))) {
+            throw 'Portable ZIP is missing README.txt.'
+          }
+          $portableExe = Join-Path $portableDir 'GenesisComputeAgent.exe'
+          Assert-VersionOutput -Executable $portableExe -Label 'Portable ZIP executable'
+
+          $installer = Get-ChildItem 'agent/dist/GenesisComputeAgent-*-windows-x64-setup.exe' |
+            Select-Object -First 1
+          if (-not $installer) { throw 'Windows installer was not produced.' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'agent-install'
+          if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
+          $install = Start-Process -FilePath $installer.FullName `
+            -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir") `
+            -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "Silent installer failed with exit code $($install.ExitCode)"
+          }
+          $installedExe = Join-Path $installDir 'GenesisComputeAgent.exe'
+          if (-not (Test-Path $installedExe)) {
+            throw "Installed executable not found at $installedExe"
+          }
+          Assert-VersionOutput -Executable $installedExe -Label 'Installed executable'
+
+          # The installer must never opt the user into Windows auto-start.
+          foreach ($runKey in @(
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
+          )) {
+            if (Test-Path $runKey) {
+              $autoStart = (Get-ItemProperty $runKey).PSObject.Properties |
+                Where-Object { $_.Value -like '*GenesisComputeAgent*' -or $_.Value -like '*Genesis Compute Agent*' }
+              if ($autoStart) {
+                throw "Installer unexpectedly registered auto-start in $runKey"
+              }
+            }
+          }
+
+          $uninstaller = Join-Path $installDir 'unins000.exe'
+          if (-not (Test-Path $uninstaller)) {
+            throw 'Installer did not create unins000.exe.'
+          }
+          $uninstall = Start-Process -FilePath $uninstaller `
+            -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) {
+            throw "Silent uninstaller failed with exit code $($uninstall.ExitCode)"
+          }
+          for ($attempt = 0; $attempt -lt 30 -and (Test-Path $installedExe); $attempt++) {
+            Start-Sleep -Milliseconds 500
+          }
+          if (Test-Path $installedExe) {
+            throw 'Uninstaller did not remove the installed executable.'
+          }
+          Write-Host 'Windows artifact smoke tests passed.'
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-windows-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            agent/dist/GenesisComputeAgent-*-windows-x64-setup.exe
+            agent/dist/GenesisComputeAgent-*-windows-x64-portable.zip
+
+  linux-x64:
+    name: Build and smoke-test Linux x64 artifacts
+    needs: validate-manifest
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build and smoke-test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 python3-venv python3-pip python3-tk tk libtk8.6 libtcl8.6 libx11-6 libxss1 xvfb dpkg-dev
+          python3 -m venv --system-site-packages /tmp/agent-build-venv
+          /tmp/agent-build-venv/bin/python -m pip install --disable-pip-version-check --upgrade pip
+          /tmp/agent-build-venv/bin/python -m pip install --disable-pip-version-check "pyinstaller==6.22.2"
+          /tmp/agent-build-venv/bin/python -c "import tkinter; print('Tk version:', tkinter.TkVersion)"
+
+      - name: Build Linux .deb and portable tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          /tmp/agent-build-venv/bin/python agent/build_agent.py --target linux
+
+      - name: Smoke-test Linux binaries, tarball, .deb, and GUI launch
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate-manifest.outputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="$VERSION"
+          EXE="agent/dist/build/GenesisComputeAgent"
+          test -x "$EXE"
+
+          output="$("$EXE" --version)"
+          echo "$output"
+          echo "$output" | grep -F "Genesis Compute Agent $VERSION"
+          "$EXE" --help | grep -F -- '--detect-hardware'
+
+          GENESIS_AGENT_HOME=/tmp/genesis-agent-smoke "$EXE" --detect-hardware > /tmp/agent-hardware.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open("/tmp/agent-hardware.json", encoding="utf-8"))
+          caps = data.get("capabilities") or {}
+          assert data.get("agent_version"), "agent_version missing"
+          assert caps.get("os_name") == "Linux", caps
+          assert isinstance(caps.get("cpu_count"), int) and caps["cpu_count"] >= 1, caps
+          assert isinstance(caps.get("ram_total_mb"), int) and caps["ram_total_mb"] >= 128, caps
+          print("Hardware detection passed:", caps["cpu_count"], "logical CPUs,", caps["ram_total_mb"], "MB RAM")
+          PY
+
+          # Verify the frozen GUI boots under Xvfb. A GUI process stays alive until timeout.
+          set +e
+          GENESIS_AGENT_HOME=/tmp/genesis-agent-gui timeout 10s xvfb-run -a "$EXE" \
+            > /tmp/agent-gui.log 2>&1
+          gui_code=$?
+          set -e
+          if [ "$gui_code" -ne 124 ] && [ "$gui_code" -ne 137 ]; then
+            echo "GUI launch smoke failed with exit code $gui_code"
+            cat /tmp/agent-gui.log
+            exit 1
+          fi
+          if grep -E "Traceback|TclError|ModuleNotFoundError|ImportError" /tmp/agent-gui.log; then
+            echo "GUI launch smoke reported an error"
+            cat /tmp/agent-gui.log
+            exit 1
+          fi
+          echo "GUI launch smoke passed (process stayed alive until timeout)."
+
+          rm -rf /tmp/agent-tar
+          mkdir -p /tmp/agent-tar
+          tar -xzf agent/dist/GenesisComputeAgent-*-linux-amd64-portable.tar.gz -C /tmp/agent-tar
+          test -f /tmp/agent-tar/GenesisComputeAgent/README.txt
+          tar_version="$(/tmp/agent-tar/GenesisComputeAgent/GenesisComputeAgent --version)"
+          echo "$tar_version"
+          echo "$tar_version" | grep -F "Genesis Compute Agent $VERSION"
+
+          deb="$(ls agent/dist/GenesisComputeAgent-*-linux-amd64.deb)"
+          test -f "$deb"
+          sudo apt-get install -y "$PWD/$deb"
+          test -x /usr/bin/genesis-compute-agent
+          test -f /usr/share/applications/genesis-compute-agent.desktop
+          deb_version="$(genesis-compute-agent --version)"
+          echo "$deb_version"
+          echo "$deb_version" | grep -F "Genesis Compute Agent $VERSION"
+          sudo apt-get remove -y genesis-compute-agent
+          test ! -e /usr/bin/genesis-compute-agent
+          echo "Linux artifact smoke tests passed."
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-linux-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            agent/dist/GenesisComputeAgent-*-linux-amd64.deb
+            agent/dist/GenesisComputeAgent-*-linux-amd64-portable.tar.gz
+
+  release-bundle:
+    name: Verify checksums and publish release metadata
+    needs: [validate-manifest, windows-x64, linux-x64]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: agent-*-x64
+          path: release-dist
+          merge-multiple: true
+
+      - name: Generate checksums, metadata, and release notes
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate-manifest.outputs.version }}
+          TAG: ${{ needs.validate-manifest.outputs.tag }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -l release-dist
+          python agent/release_metadata.py \
+            --dist release-dist \
+            --output release-bundle \
+            --repo "$REPOSITORY" \
+            --expected-version "$VERSION" \
+            --expected-tag "$TAG" \
+            --published-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "--- SHA256SUMS.txt ---"
+          cat release-bundle/SHA256SUMS.txt
+          echo "--- Metadata summary ---"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          metadata = json.loads(Path("release-bundle/agent-release-metadata.json").read_text(encoding="utf-8"))
+          assert metadata["schema"] == "genesis.agent-release.v1"
+          assert len(metadata["assets"]) == 4, metadata["assets"]
+          assert all(len(asset["sha256"]) == 64 for asset in metadata["assets"])
+          assert metadata["version"] and metadata["published_at"] and metadata["architectures"]
+          assert metadata["requirements"] and metadata["changelog"]
+          print(json.dumps({key: metadata[key] for key in ("version", "tag", "published_at", "architectures")}, indent=2))
+          PY
+
+      - name: Verify checksums against downloaded files
+        working-directory: release-dist
+        shell: bash
+        run: sha256sum -c ../release-bundle/SHA256SUMS.txt
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-release-bundle
+          if-no-files-found: error
+          retention-days: 14
+          path: release-bundle/*
+
+      - name: Publish GitHub Release
+        if: >-
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-v')) ||
+          (github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true' && startsWith(github.ref, 'refs/tags/agent-v'))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate-manifest.outputs.version }}
+          TAG: ${{ needs.validate-manifest.outputs.tag }}
+        run: |
+          set -euo pipefail
+          FILES=(
+            "release-dist/GenesisComputeAgent-${VERSION}-windows-x64-setup.exe"
+            "release-dist/GenesisComputeAgent-${VERSION}-windows-x64-portable.zip"
+            "release-dist/GenesisComputeAgent-${VERSION}-linux-amd64.deb"
+            "release-dist/GenesisComputeAgent-${VERSION}-linux-amd64-portable.tar.gz"
+            "release-bundle/SHA256SUMS.txt"
+            "release-bundle/agent-release-metadata.json"
+            "release-bundle/RELEASE_NOTES.md"
+          )
+          for file in "${FILES[@]}"; do
+            test -f "$file" || { echo "Missing release file: $file"; exit 1; }
+          done
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "Genesis Compute Agent $VERSION" \
+              --notes-file release-bundle/RELEASE_NOTES.md
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --verify-tag \
+              --title "Genesis Compute Agent $VERSION" \
+              --notes-file release-bundle/RELEASE_NOTES.md
+          fi

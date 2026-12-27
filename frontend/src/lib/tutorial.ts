@@ -18,11 +18,33 @@ export type TutorialRequirement =
   | 'dataset_split'
   | 'google_drive';
 
+export type TutorialVisualKey =
+  | 'workers-overview'
+  | 'shared-info'
+  | 'download-agent'
+  | 'add-worker'
+  | 'pairing-code'
+  | 'agent-connect'
+  | 'verify-hardware'
+  | 'send-job'
+  | 'update-agent'
+  | 'disconnect'
+  | 'compatibility';
+
+export interface TutorialGuideStep {
+  title: string;
+  text: string;
+  bullets?: string[];
+  tip?: string;
+  visual?: TutorialVisualKey;
+}
+
 export interface TutorialSection {
   heading: string;
   body?: string[];
   steps?: string[];
   note?: string;
+  visual?: TutorialVisualKey;
 }
 
 export interface TutorialLesson {
@@ -38,6 +60,7 @@ export interface TutorialLesson {
   appLabel?: string;
   keywords: string[];
   sections: TutorialSection[];
+  guide?: TutorialGuideStep[];
 }
 
 export interface TutorialCategory {
@@ -75,12 +98,12 @@ export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
   {
     id: 'training',
     label: 'Training',
-    description: 'Planned Phase 3 lessons for real training runs.',
+    description: 'Training runs, configurations, metrics, checkpoints, and planned advanced lessons.',
   },
   {
     id: 'compute',
     label: 'Compute',
-    description: 'GPU connections, GPU Watcher monitoring, and permissions.',
+    description: 'Genesis Compute Agent setup, pairing, compatibility, isolated jobs, updates, and GPU Watcher.',
   },
   {
     id: 'integrations',
@@ -161,10 +184,12 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
           'Create and manage projects in the workspace.',
           'Register models and immutable architecture versions in Model Studio.',
           'Import datasets, inspect real samples, find duplicates, and create reproducible splits.',
+          'Connect your own computers with Genesis Compute Agent, verify real hardware, and send isolated jobs.',
+          'Run and monitor training, checkpoints, and evaluations, or explore GPU Watcher monitoring.',
           'Review artifact storage, limits, and audit events in Settings.',
-          'Learn the platform with this Tutorial section.',
+          'Learn the platform with this Tutorial section, including interactive guides.',
         ],
-        note: 'Training, tokenization, experiments, and checkpoints are planned. GPU Watcher can monitor authorized compute environments, but it never starts workloads or shows simulated metrics.',
+        note: 'Some advanced areas are still planned and marked as Planned lessons. Genesis Compute Agent never invents hardware values and never starts a job automatically.',
       },
       {
         heading: 'What Genesis will not do',
@@ -945,7 +970,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
         steps: [
           'In GPU Watcher, choose Add environment, enter a name, and select Local GPU (official agent).',
           'Copy the one-time pairing code before it expires (10 minutes by default).',
-          'Run python agent/gpu_watcher_agent.py --api-url <genesis-url> --pairing-code <code> on the GPU machine.',
+          'On the GPU machine, run the official GPU Watcher agent with your Genesis URL and the one-time pairing code.',
           'Genesis shows the environment as Connected only after valid heartbeats arrive and includes fresh GPU metrics.',
         ],
       },
@@ -955,7 +980,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
           'The agent needs Python 3.9+ and uses the standard library only. nvidia-smi is optional; without it the agent reports zero GPUs.',
           'Local job execution is not implemented yet. The agent supports monitoring requests only: pair, heartbeat, and disconnect.',
         ],
-        note: 'A high total utilization or memory use still marks a GPU occupied even when the agent declares an idle workload. If you know an external process uses the GPU, report --workload-kind unknown instead.',
+        note: 'A high total utilization or memory use still marks a GPU occupied even when the agent declares an idle workload. If you know an external process uses the GPU, report --workload-kind unknown instead. GPU Watcher is the monitoring view; to run isolated hardware and training smoke jobs on your own computer, see Connect Your Computer to Genesis.',
       },
     ],
   },
@@ -982,7 +1007,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
         steps: [
           'In GPU Watcher, choose Add environment, name it, and select Google Colab.',
           'Copy the one-time pairing code. It is shown once and expires after 10 minutes by default.',
-          'Open agent/colab_genesis_agent.ipynb in Colab and set GENESIS_API_URL to the Genesis URL reachable from Colab (HTTPS in production).',
+          'Open the official Genesis Colab agent notebook in your own Colab account and enter the reachable Genesis URL (HTTPS in production).',
           'Run the notebook cells and paste the pairing code when prompted. The notebook runs only the official agent.',
           'Genesis shows the environment as Connected after the first valid heartbeat, and lists GPUs as Available, Occupied, or Unknown from that report.',
         ],
@@ -1011,7 +1036,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'Same agent, different machine',
         body: [
-          'A remote Linux server uses the same official agent as a local GPU: python agent/gpu_watcher_agent.py. The agent connects outbound to the Genesis URL you configure and sends heartbeats every 15 seconds by default.',
+          'A remote Linux server uses the same official GPU Watcher agent as a local GPU. The agent connects outbound to the Genesis URL you configure and sends heartbeats every 15 seconds by default.',
           'No inbound firewall port is opened on the GPU host. The agent does not offer a shell and does not accept job commands in this milestone.',
         ],
       },
@@ -1019,7 +1044,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
         heading: 'Connect a remote server',
         steps: [
           'In GPU Watcher, create an environment with provider Remote Linux server and copy the one-time pairing code.',
-          'On the server, run the agent with --api-url and --pairing-code. Use an HTTPS Genesis URL that the server can reach.',
+          'On the server, run the official agent with the Genesis URL and one-time pairing code. Use an HTTPS Genesis URL that the server can reach.',
           'The server needs Python 3.9+, outbound HTTPS access, and nvidia-smi for GPU reporting.',
           'Genesis lists the environment under GPU Watcher with fresh hardware, runtime, and workload status.',
         ],
@@ -1102,6 +1127,472 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
           'Reconnecting an agent requires a new pairing code. It never starts a job automatically, and job assignment and execution permissions are not implemented in this milestone.',
         ],
         note: 'Pairing and agent endpoints are rate-limited. Notifications use a per-event dedupe key so retries and repeated heartbeats never create duplicate alerts.',
+      },
+    ],
+  },
+
+  {
+    id: 'connect-your-computer-to-genesis',
+    category: 'compute',
+    title: 'Connect Your Computer to Genesis',
+    summary:
+      'Step by step: install Genesis Compute Agent on your own computer, pair it with a single-use code, verify real hardware, and stay in control.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/workers',
+    appLabel: 'Open Workers',
+    keywords: [
+      'compute agent',
+      'connect',
+      'computer',
+      'download',
+      'install',
+      'pairing code',
+      'genesis url',
+      'gpu',
+      'verify',
+      'disconnect',
+      'windows',
+      'linux',
+    ],
+    guide: [
+      {
+        title: 'Start with a computer you own',
+        text: 'Genesis Compute Agent is a small standalone app that lets your own computer contribute compute to Genesis without installing the full Genesis app or database on it.',
+        bullets: [
+          'Open Genesis and go to Workers.',
+          'Click Add Worker to create the worker identity.',
+          'Download the official agent for that computer from Download Official Agent.',
+        ],
+        tip: 'Nothing runs automatically. The computer only listens for jobs after you pair it and send a job yourself.',
+        visual: 'workers-overview',
+      },
+      {
+        title: 'See exactly what is shared',
+        text: 'The agent reports hardware, runtime, heartbeat, and job data. It cannot read your personal files, saved passwords, or run shell commands.',
+        bullets: [
+          'Shared: CPU, RAM, disk, GPU, driver, CUDA capability, Python, PyTorch, and job progress.',
+          'Never shared: personal files, secrets, other accounts, or arbitrary remote control.',
+          'Each job runs in its own isolated work folder with limits and cleanup.',
+        ],
+        tip: 'Missing values are shown as Not reported. A GPU is never marked available for CUDA until it is verified.',
+        visual: 'shared-info',
+      },
+      {
+        title: 'Download the official agent',
+        text: 'In Workers, scroll to Download Official Agent and pick the right OS. Compare the SHA-256 checksum before installing.',
+        bullets: [
+          'Windows 10/11 x64: installer (.exe) or portable ZIP.',
+          'Linux x86_64: .deb package or portable tarball from the Linux release build.',
+          'Needs about 4 GB RAM and 300 MB free disk space; Python with PyTorch is optional.',
+        ],
+        tip: 'Only use the download inside Genesis or its linked official GitHub Release. Do not use mirrors.',
+        visual: 'download-agent',
+      },
+      {
+        title: 'Create a worker and copy the pairing code',
+        text: 'The Add Worker wizard guides you through four steps. Step 1 creates the worker and Step 2 shows a temporary single-use pairing code.',
+        bullets: [
+          'Enter a worker name, optional description, computer type, and optional tags.',
+          'Copy the pairing code shown in Step 2. It expires automatically and works once.',
+          'If it expires or is lost, click Regenerate or New pairing code in Genesis.',
+          'No permanent worker credential is ever shown in Genesis.',
+        ],
+        tip: 'Creating the worker does not connect the computer yet. The computer is connected only after the code is used.',
+        visual: 'pairing-code',
+      },
+      {
+        title: 'Enter the Genesis URL and pairing code',
+        text: 'Open Genesis Compute Agent on the other computer, enter the same Genesis URL you use in your browser, paste the code, and press Connect.',
+        bullets: [
+          'Use the exact address you open in your browser, normally HTTPS.',
+          'The pairing code is consumed on the first successful connect and cannot be reused.',
+          'Expired, used, or revoked codes show a clear error in the agent.',
+        ],
+        tip: 'Step 3 of the wizard in Genesis changes from waiting to paired when the agent connects with a valid code.',
+        visual: 'agent-connect',
+      },
+      {
+        title: 'Verify hardware, GPU, CUDA, and PyTorch',
+        text: 'Step 4 of the wizard shows the real values reported by the computer. Nothing is estimated or invented.',
+        bullets: [
+          'Check CPU, RAM, operating system, connection, and last heartbeat.',
+          'Check GPU maker and model, VRAM, driver version, and CUDA capability.',
+          'CUDA is available only after it is verified on that machine.',
+          'Optionally click Run hardware test to confirm an isolated job succeeds.',
+        ],
+        tip: 'If a value is missing, update the graphics driver or install a 64-bit Python with a matching PyTorch build, then reconnect.',
+        visual: 'verify-hardware',
+      },
+      {
+        title: 'Send an authorized job',
+        text: 'From Remote agent jobs on the selected worker, send an allowlisted job. Only you can send jobs to your own workers.',
+        bullets: [
+          'Choose hardware_test or training_smoke, a bounded duration, step count, and device.',
+          'Watch queued, running, progress, completed, failed, or cancelled states.',
+          'Cancel a queued job, or request cancellation of a running job; the agent stops at a safe boundary.',
+        ],
+        tip: 'The agent has no arbitrary shell. It executes only the allowlisted isolated job types.',
+        visual: 'send-job',
+      },
+      {
+        title: 'Check compatibility before training',
+        text: 'The Workers page and Training Center show which of your workers meet memory, PyTorch, and CUDA requirements.',
+        bullets: [
+          'Set minimum RAM, minimum GPU memory, PyTorch, and verified CUDA filters.',
+          'Read the reasons when a worker is not compatible.',
+          'A compatible worker never starts training by itself. You still press Start training.',
+        ],
+        tip: 'Only owner-assigned, online, compatible workers receive a training job.',
+        visual: 'compatibility',
+      },
+      {
+        title: 'Install updates safely',
+        text: 'Genesis Compute Agent can check for updates, download the official package, and verify it before you install.',
+        bullets: [
+          'Check for updates shows the current version and the new version.',
+          'The agent verifies the SHA-256 checksum and artifact name before saving the file.',
+          'The agent never executes an update by itself. Open the verified installer or package yourself.',
+        ],
+        tip: 'An update that fails verification is discarded and reported as an error.',
+        visual: 'update-agent',
+      },
+      {
+        title: 'Disconnect, pause, stop, or revoke',
+        text: 'You stay in control from both the computer and Genesis, and you can revoke access at any time.',
+        bullets: [
+          'On the computer: Disconnect, Pause jobs, Stop current job, or Stop background agent.',
+          'In Genesis: Disable, Drain, Revoke, or Remove the worker.',
+          'Revoke invalidates all credentials immediately and refuses pairing codes.',
+          'The agent never adds Windows auto-start. Background mode starts only when you choose it.',
+        ],
+        tip: 'Queued jobs wait while a worker is offline and can be cancelled at any time.',
+        visual: 'disconnect',
+      },
+    ],
+    sections: [
+      {
+        heading: 'What Genesis Compute Agent is for',
+        visual: 'workers-overview',
+        body: [
+          'Genesis Compute Agent is a small standalone desktop app for a computer you own: a Windows PC, a second workstation, or a Linux machine. It lets that computer contribute compute to Genesis without installing the full Genesis application, database, or Python project on it.',
+          'The agent always connects outbound to your Genesis URL. It does not open an inbound port. It reports hardware and heartbeats, then runs only the bounded jobs you explicitly send from your workspace.',
+          'Nothing starts automatically when the agent connects, and the agent never enables Windows auto-start without your explicit consent.',
+        ],
+      },
+      {
+        heading: 'What is shared and what is never shared',
+        visual: 'shared-info',
+        body: [
+          'Collected and shown in your workspace: operating system, CPU model, logical and physical core counts, architecture, total and available RAM, disk free and total space, GPU maker, model, VRAM, driver version, CUDA capability, Python, PyTorch and CUDA availability, agent version, heartbeat age, resource utilization, and job progress and results.',
+          'The agent cannot browse your personal files, read passwords or saved secrets, run arbitrary shell commands, or accept remote desktop control.',
+          'Each job runs in its own dedicated work directory with CPU, memory, GPU, storage, and time limits. Temporary job files are cleaned up after the job.',
+        ],
+        note: 'Values are never invented. If the agent cannot detect something, the page says it was not reported. A detected GPU is not listed as CUDA-available until CUDA is verified.',
+      },
+      {
+        heading: 'Download and install the official agent',
+        visual: 'download-agent',
+        steps: [
+          'In Genesis, open Workers and scroll to Download Official Agent. Choose the computer type: Windows 10/11 x64 or Linux x86_64.',
+          'Windows: download the installer (.exe) or the portable ZIP. Run the installer and follow the prompts, or extract the ZIP and run GenesisComputeAgent.exe. No administrator rights are required.',
+          'Linux: download the .deb package or the portable tarball. The .deb installs a genesis-compute-agent launcher. Linux packages are produced by the Linux release build workflow, so use them when that matches your machine.',
+          'Compare the SHA-256 checksum shown next to the download with your downloaded file before installing. The same artifact is linked from the official GitHub Release.',
+          'Check the requirements: 64-bit Windows 10/11 or Linux x86_64, at least 4 GB RAM, about 300 MB free disk space, and an HTTPS Genesis URL. Plain HTTP is allowed only for localhost or an explicitly trusted local network.',
+        ],
+        note: 'Python with PyTorch is optional. It is needed only for PyTorch/CUDA verification and training probes; CPU-only jobs work without it. Never download the agent from unofficial mirrors.',
+      },
+      {
+        heading: 'Create the worker and get a single-use pairing code',
+        visual: 'add-worker',
+        steps: [
+          'In Genesis, open Workers and click Add Worker.',
+          'Step 1: enter a worker name (for example office-pc), optionally add a description, choose the computer type, and add optional tags.',
+          'Step 2: copy the temporary pairing code shown there. It is single-use, expires automatically, and is replaced whenever you regenerate it.',
+          'If the code expires or is lost, click Regenerate in the wizard or New pairing code on the worker details.',
+          'Permanent worker credentials are never shown in Genesis. Only the temporary code is displayed.',
+        ],
+        note: 'Creating the worker identity does not connect the computer. The computer becomes paired only after the agent connects with a valid code.',
+      },
+      {
+        heading: 'Enter the Genesis URL and pairing code in the agent',
+        visual: 'agent-connect',
+        steps: [
+          'Open Genesis Compute Agent on the computer you are connecting.',
+          'Enter the Genesis URL: the same address you open in your browser, such as https://genesis.example.com.',
+          'Paste the single-use pairing code and click Connect.',
+          'If the code expired, was already used, or the worker was revoked, pairing fails with a clear error. Generate a new code in Genesis; a used code can never be reused.',
+          'On success the agent stores only its issued worker credential in its per-user configuration folder and sends heartbeats. Step 3 of the wizard changes from waiting to paired.',
+        ],
+        note: 'Pairing codes and temporary credentials are stored only as hashes on the Genesis side. Generating a new code invalidates the previous one.',
+      },
+      {
+        heading: 'Verify hardware, GPU, CUDA, and PyTorch',
+        visual: 'verify-hardware',
+        body: [
+          'Step 4 of the Add Worker wizard shows the real values reported by the agent: connection and last heartbeat, CPU, memory, operating system, agent version, GPU detection, CUDA verification, and PyTorch.',
+          'GPU maker, model, VRAM, driver version, and CUDA compute capability come from the computer itself. Python, PyTorch, and CUDA versions are reported separately.',
+          'CUDA is unavailable until it is verified on that machine. If there is no compatible GPU or no PyTorch/CUDA runtime, the page says so instead of guessing.',
+          'Optionally click Run hardware test to send an isolated verification job. The result is recorded in the job panel and event history.',
+        ],
+        note: 'If a value says Not reported, the computer did not provide it. Update the graphics driver or install a 64-bit Python with a matching PyTorch build, then reconnect or refresh.',
+      },
+      {
+        heading: 'Send an authorized job and follow it',
+        visual: 'send-job',
+        steps: [
+          'Select a worker on the Workers page and find Remote agent jobs.',
+          'Choose an allowlisted job type: hardware_test or training_smoke. Set a bounded duration, step count, and device (auto, cpu, or cuda).',
+          'Click Send job. The agent runs it in a dedicated isolated workspace with CPU, memory, GPU, storage, and time limits.',
+          'Follow progress messages, results, and structured errors in the job list. Refresh or wait for the automatic status update.',
+          'Cancel a queued job or request cancellation of a running job. Cancellation is checked at safe boundaries and recorded.',
+        ],
+        note: 'The agent never accepts arbitrary shell commands. Only the allowlisted hardware and training smoke jobs can run.',
+      },
+      {
+        heading: 'Check compatibility before training',
+        visual: 'compatibility',
+        body: [
+          'The Workers page and Training Center include compatibility checks for minimum RAM, minimum GPU memory (VRAM), PyTorch, and verified CUDA.',
+          'Each worker shows online or offline status and the reasons it is or is not compatible. Compatibility checks are owner-scoped: you only ever see your own workers.',
+          'A compatible worker never starts a training job by itself. In Training Center you still choose the job, review the checks, and press Start training. Only owner-assigned compatible workers receive jobs, and results, errors, and cancellation are reported back.',
+        ],
+      },
+      {
+        heading: 'Keep the agent updated safely',
+        visual: 'update-agent',
+        body: [
+          'Use Check for updates in Genesis Compute Agent. It shows the current version and the new version from the release catalog.',
+          'The agent downloads the official update and verifies its SHA-256 checksum and release artifact identity before saving it to its updates folder.',
+          'The agent never executes an update by itself. Close the agent and open the verified installer or package manually. Updates that fail verification are discarded and reported.',
+        ],
+      },
+      {
+        heading: 'Disconnect, pause, stop, or revoke',
+        visual: 'disconnect',
+        steps: [
+          'On the connected computer: use Disconnect to take the worker offline, Pause jobs to stop accepting new work, Stop current job to cancel the active job, or Stop background agent to end background mode.',
+          'The agent never enables Windows auto-start. Background mode starts only when you choose it and you can stop it from the window or the provided stop command.',
+          'In Genesis: Disable stops new work, Drain lets active jobs finish, Revoke invalidates every credential immediately and refuses pairing codes, and Remove deletes the worker from the registry.',
+          'After disconnecting or pausing, Genesis shows the worker offline once its heartbeat expires. To reconnect later, start the agent again or generate a new single-use pairing code for an offline worker. A revoked worker must be recreated.',
+        ],
+        note: 'Queued jobs are not lost when a worker disconnects. They wait until a compatible online worker is available or until you cancel them.',
+      },
+    ],
+  },
+  {
+    id: 'worker-security-and-isolation',
+    category: 'compute',
+    title: 'Worker security and job isolation',
+    summary:
+      'How Genesis Compute Agent protects your computer: outbound-only connection, allowlisted jobs, dedicated work folders, limits, cancellation, and audit events.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/workers',
+    appLabel: 'Open Workers',
+    keywords: [
+      'security',
+      'isolation',
+      'sandbox',
+      'limits',
+      'permissions',
+      'privacy',
+      'allowlist',
+      'cancel',
+      'audit',
+      'worker',
+    ],
+    sections: [
+      {
+        heading: 'Outbound-only connection',
+        visual: 'shared-info',
+        body: [
+          'The agent runs on the computer you connect and makes outbound HTTPS requests to your Genesis URL. It opens no inbound port, needs no router forwarding, and does not expose your computer to the network.',
+          'Pairing uses a single-use, expiring code. Genesis stores only hashes of pairing codes and worker credentials. The agent stores its issued credential in its per-user configuration folder and never displays permanent tokens in the Genesis UI.',
+          'Revoking a worker on the Workers page immediately rejects its credentials and refuses new pairing codes. Disable and Drain stop new work without destroying the worker record.',
+        ],
+      },
+      {
+        heading: 'What jobs can and cannot do',
+        visual: 'send-job',
+        steps: [
+          'Only owner-authorized jobs for allowlisted kinds are accepted. The current kinds are hardware_test and training_smoke.',
+          'Every job runs in a dedicated work directory under the agent home and can touch only that directory and the allowlisted hardware probe it needs.',
+          'The agent has no arbitrary shell operation, no file browser, no password or secret reading, and no remote desktop control.',
+          'CPU, memory, GPU, storage, and time limits are enforced per job, and temporary files are cleaned up after completion.',
+          'Cancellation is checked at safe boundaries for running jobs; queued jobs can be cancelled before the agent picks them up.',
+          'Results are validated against strict schemas. Unexpected errors are reported as structured job errors and never as invented values.',
+        ],
+      },
+      {
+        heading: 'Owner controls and audit history',
+        visual: 'disconnect',
+        body: [
+          'The Workers page records events for pairing codes issued or consumed, heartbeats going stale, maintenance actions, revocation, remote jobs, and connection changes.',
+          'Collaborators in other owner workspaces cannot inspect, pair, send jobs to, or control your workers. Every worker endpoint is scoped to its owner.',
+          'Remove a worker only when no active job needs it. A revoked worker cannot be re-paired; create a new worker and a new single-use code to connect that computer again.',
+        ],
+        note: 'Never share a pairing code publicly. Treat it like a temporary key to your workspace worker list. It works once and expires automatically.',
+      },
+    ],
+  },
+  {
+    id: 'remote-jobs-and-cancellation',
+    category: 'compute',
+    title: 'Remote agent jobs and cancellation',
+    summary:
+      'Send hardware_test or training_smoke jobs with bounded limits, read progress and results, and understand cancellation and offline behavior.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/workers',
+    appLabel: 'Open Workers',
+    keywords: ['remote job', 'hardware test', 'training smoke', 'cancel', 'progress', 'error', 'timeout', 'device', 'cuda'],
+    sections: [
+      {
+        heading: 'Job types and limits',
+        visual: 'send-job',
+        body: [
+          'hardware_test runs a short CPU and optional CUDA probe and reports a structured pass or error result. training_smoke runs a bounded PyTorch training probe on CPU or a verified CUDA device.',
+          'Each job has a duration between 1 and 60 seconds, 1 to 200 steps, and a device choice of auto, cpu, or cuda. The server sets a hard timeout from these values and the agent stops when the limit is reached.',
+          'CUDA jobs require verified CUDA on the worker. If CUDA is not verified, the request is refused with a clear reason instead of falling back silently.',
+        ],
+      },
+      {
+        heading: 'Progress, results, errors, and cancellation',
+        visual: 'verify-hardware',
+        steps: [
+          'A job starts as queued, becomes running when the agent picks it up, and ends as completed, failed, or cancelled.',
+          'The agent reports progress messages and a percentage while running. Results are validated against the result schema before the job is completed.',
+          'Cancel a queued job from the panel. For a running job, Request cancel asks the agent to stop at the next safe boundary.',
+          'If a worker disconnects, queued jobs wait; a running job whose lease expires is recovered and reported so it is not stuck forever.',
+          'Offline workers do not receive jobs. The panel disables sending and shows why the worker cannot accept work.',
+        ],
+      },
+      {
+        heading: 'Authorized execution only',
+        body: [
+          'Only you can send jobs to your own workers. Jobs are never started automatically when a worker connects, when you log in, or on a timer.',
+          'Each job result is stored with the job record so you can compare what was requested with what the worker actually reported.',
+        ],
+        note: 'Remote agent jobs are isolated probes for verification. Full training runs are queued and started from the Training Center.',
+      },
+    ],
+  },
+  {
+    id: 'verified-agent-updates',
+    category: 'compute',
+    title: 'Verified Genesis Compute Agent updates',
+    summary: 'How update checks, SHA-256 verification, artifact identity checks, and manual installation keep the agent trustworthy.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/workers',
+    appLabel: 'Open Workers',
+    keywords: ['update', 'upgrade', 'checksum', 'sha256', 'version', 'release', 'verify', 'manifest'],
+    sections: [
+      {
+        heading: 'Check and compare versions',
+        visual: 'update-agent',
+        body: [
+          'The agent compares its current version with the release catalog published by Genesis. The catalog lists the newest version, publish date, supported operating systems, requirements, and per-artifact SHA-256 checksums.',
+          'The Downloads panel in Genesis shows the same release information, including availability, filename, size, and checksum for each official artifact.',
+        ],
+      },
+      {
+        heading: 'Verify before installing',
+        visual: 'download-agent',
+        steps: [
+          'The agent prefers the official installer or package for its platform and downloads it over HTTPS.',
+          'It verifies the download against the SHA-256 checksum and the artifact filename identity from the release catalog. Both must match exactly.',
+          'Verified files are saved to the agent updates folder. The agent never runs the installer or package by itself.',
+          'Close the agent and open the verified installer or package manually when you are ready to upgrade.',
+          'If verification fails, the file is discarded and an error is shown. The agent keeps running the current version.',
+        ],
+        note: 'Never install an update from a mirror, chat message, or unverified link. Use the release catalog in Genesis or its linked GitHub Release.',
+      },
+      {
+        heading: 'Linux release support',
+        body: [
+          'Windows installer and portable builds are smoke-tested on Windows 11 x64 for this release. Linux .deb and tarball artifacts are produced and checked by the Linux release workflow.',
+          'If an artifact for your platform is not available in the catalog, the Downloads panel marks it as not published instead of offering an unverified file.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'reconnecting-and-revoking-workers',
+    category: 'compute',
+    title: 'Reconnecting, disabling, draining, and revoking workers',
+    summary: 'What each worker control does, how pairing codes expire or are reused, and how to recover a disconnected computer.',
+    difficulty: 'beginner',
+    status: 'available',
+    appPath: '/workers',
+    appLabel: 'Open Workers',
+    keywords: ['reconnect', 'disconnect', 'disable', 'drain', 'revoke', 'remove', 'pairing code', 'expired', 'reuse', 'heartbeat'],
+    sections: [
+      {
+        heading: 'What each lifecycle control does',
+        visual: 'disconnect',
+        steps: [
+          'New pairing code: issues a fresh single-use, expiring code for a pending or offline worker and invalidates any older code.',
+          'Disable: keeps the worker registered but stops it from receiving new jobs. Enable turns it back on.',
+          'Drain: marks maintenance mode so active work can finish while no new jobs are accepted.',
+          'Revoke: invalidates all worker credentials and pairing codes immediately. A revoked worker cannot be re-paired.',
+          'Remove: deletes the worker from your registry. Workers with active jobs cannot be removed.',
+        ],
+      },
+      {
+        heading: 'Expired, reused, and revoked codes',
+        visual: 'pairing-code',
+        body: [
+          'A pairing code is single-use and expires automatically. The wizard shows a countdown and marks the code expired when time runs out; regenerate it before connecting.',
+          'Once an agent successfully pairs with a code, that code cannot be used again. Reusing it fails with a clear error in the agent.',
+          'Revoking the worker invalidates the current code immediately. A revoked worker refuses every new pairing code, so create a new worker and a new code to connect that computer again.',
+        ],
+        note: 'A worker counts as online only while fresh heartbeats arrive. Stopping the agent makes it offline after the heartbeat timeout, and the page shows stale status until then.',
+      },
+      {
+        heading: 'Reconnect a disconnected computer',
+        visual: 'agent-connect',
+        steps: [
+          'On the computer, reopen Genesis Compute Agent and click Connect, or confirm it is still running in the background.',
+          'If the existing credential is no longer valid, generate a New pairing code in Genesis for the offline worker.',
+          'Enter the Genesis URL and the new single-use code in the agent and click Connect.',
+          'Check Step 4 or the worker details to confirm fresh heartbeats, hardware values, and job states.',
+        ],
+        note: 'Reconnecting never starts jobs automatically. Queued jobs stay queued until you dispatch them.',
+      },
+    ],
+  },
+  {
+    id: 'training-center-with-remote-workers',
+    category: 'compute',
+    title: 'Using remote workers in the Training Center',
+    summary: 'Check real worker compatibility in Training Center and dispatch training only to owner-assigned online workers when you press Start training.',
+    difficulty: 'intermediate',
+    status: 'available',
+    appPath: '/training',
+    appLabel: 'Open Training Center',
+    keywords: ['training', 'worker', 'compatibility', 'ram', 'vram', 'torch', 'cuda', 'start training', 'dispatch', 'cancel'],
+    sections: [
+      {
+        heading: 'Compatibility is checked first',
+        visual: 'compatibility',
+        body: [
+          'Training Center checks your owner-scoped workers against minimum RAM, minimum GPU memory (VRAM), PyTorch, and verified CUDA requirements. Each worker shows whether it is online and compatible, plus detailed reasons when it is not.',
+          'The compatibility panel is advisory and never dispatches work. It explains why a worker cannot run a training configuration before you queue it.',
+        ],
+      },
+      {
+        heading: 'Explicit Start training, never automatic',
+        visual: 'send-job',
+        steps: [
+          'Create or review a training job in Training Center and select your model, dataset, tokenizer, and training configuration.',
+          'Confirm the device. CUDA is used only when the worker verifies CUDA; otherwise the job does not silently switch.',
+          'Press Start training yourself. A worker connecting or coming online never starts queued jobs automatically.',
+          'Only owner-assigned compatible workers receive the job. Other users, other workspaces, and unassigned workers are never visible to it.',
+          'Follow real progress, metrics, results, and errors. Cancel the job and the worker stops at a safe boundary.',
+        ],
+        note: 'Training runs report real worker data only. If a step is not reported, the Training Center shows it as not executed yet rather than estimating it.',
       },
     ],
   },
@@ -1258,9 +1749,9 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
         ],
       },
       {
-        heading: 'Protected server information',
+        heading: 'Protected host information',
         body: [
-          'Hostname, kernel, CPU, RAM, disk, PyTorch, CUDA, GPU, logs and configuration are available only through admin/owner endpoints. Hidden buttons are not the protection: the API returns 401 for anonymous requests and 403 for regular users.',
+          'Host hardware, kernel, CPU, RAM, disk, PyTorch, CUDA, GPU, logs and configuration are available only through admin/owner endpoints. Hidden buttons are not the protection: the API returns 401 for anonymous requests and 403 for regular users.',
           'The owner manages roles in Settings > Accounts and roles. Every role change is written to the audit log.',
         ],
         note: 'Never share real credentials over plain HTTP on a public network. See the HTTP vs HTTPS lesson.',
@@ -1288,11 +1779,11 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'Moving to HTTPS safely',
         steps: [
-          'Point a domain at the server and put a TLS reverse proxy (for example Caddy) in front of port 8090.',
-          'Set GENESIS_PUBLIC_APP_URL to https://your-domain and add the domain to GENESIS_ALLOWED_HOSTS and GENESIS_ALLOWED_ORIGINS.',
-          'Set GENESIS_COOKIE_SECURE=true and GENESIS_ALLOW_INSECURE_HTTP=false only after HTTPS works.',
-          'Keep GENESIS_EXPOSE_DOCS=false. Do not disable CSRF, SameSite or session checks.',
-          'Restart genesis-api and re-run the security diagnosis. It should show HTTPS active and Secure cookies on.',
+          'Ask the workspace administrator to put a domain with a valid TLS certificate in front of Genesis.',
+          'Confirm your browser opens the https:// address with a valid certificate and no warning.',
+          'Ask the administrator to enable secure session cookies only after HTTPS works.',
+          'Keep API documentation hidden and do not disable CSRF, SameSite, or session checks.',
+          'Re-run the security diagnosis. It should show HTTPS active and Secure cookies on.',
         ],
         note: 'Turning on Secure cookies while the site is still HTTP prevents browsers from sending the session cookie, so sign-in fails.',
       },
@@ -1313,7 +1804,7 @@ export const TUTORIAL_LESSONS: TutorialLesson[] = [
         heading: 'Minimal permission',
         body: [
           'Genesis requests drive.file plus your basic Google profile email. It does not ask for full Drive access: only files you select or open with Genesis become visible to it.',
-          'Tokens are encrypted at rest with GENESIS_INTEGRATION_ENCRYPTION_KEY and the OAuth state expires after 10 minutes.',
+          'Tokens are encrypted at rest, and the OAuth state expires after 10 minutes.',
         ],
       },
       {
@@ -1470,9 +1961,9 @@ export const LEARNING_PATH: LearningPathStep[] = [
   {
     step: 7,
     title: 'Connect a compute environment',
-    description: 'Authorize a GPU runtime with the official GPU Watcher agent.',
-    lessonId: 'gcg-compute-connector',
-    appPath: '/compute',
+    description: 'Pair your own computer with the official Genesis Compute Agent.',
+    lessonId: 'connect-your-computer-to-genesis',
+    appPath: '/workers',
   },
   {
     step: 8,

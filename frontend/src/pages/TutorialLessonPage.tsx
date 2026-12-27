@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -11,8 +11,12 @@ import {
   Clock,
   ExternalLink,
   Lock,
+  Play,
+  Sparkles,
 } from 'lucide-react';
 
+import { InteractiveGuide, buildGuideSteps } from '@/components/tutorial/InteractiveGuide';
+import { TutorialVisual } from '@/components/tutorial/TutorialVisual';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -89,6 +93,11 @@ function LessonSections({ lesson }: { lesson: TutorialLesson }) {
               ))}
             </ol>
           ) : null}
+          {section.visual ? (
+            <div className="mt-4">
+              <TutorialVisual visual={section.visual} />
+            </div>
+          ) : null}
           {section.note ? (
             <Alert variant="info" className="mt-4">
               {section.note}
@@ -111,7 +120,13 @@ export function TutorialLessonPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const syncingRef = useRef(false);
+  const guideSteps = useMemo(() => (lesson ? buildGuideSteps(lesson) : []), [lesson]);
+
+  useEffect(() => {
+    setGuideOpen(false);
+  }, [lesson?.id]);
 
   useEffect(() => {
     if (!lesson) {
@@ -277,6 +292,12 @@ export function TutorialLessonPage() {
               ) : (
                 <Badge tone="accent">Available</Badge>
               )}
+              {!planned && guideSteps.length > 0 ? (
+                <Badge tone="outline">
+                  <Play size={10} aria-hidden="true" />
+                  Interactive guide
+                </Badge>
+              ) : null}
             </div>
           </header>
 
@@ -296,7 +317,45 @@ export function TutorialLessonPage() {
 
           <div className="grid grid-cols-12 gap-4">
             <div className="col-span-12 space-y-4 xl:col-span-8">
-              <LessonSections lesson={lesson} />
+              {!planned && guideOpen ? (
+                <InteractiveGuide
+                  lesson={lesson}
+                  steps={guideSteps}
+                  onExit={() => setGuideOpen(false)}
+                />
+              ) : (
+                <>
+                  {!planned && guideSteps.length > 0 ? (
+                    <section
+                      className="panel flex flex-col gap-3 border-accent/30 bg-accent-soft/25 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                      aria-label="Interactive guided tutorial"
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-accent/40 bg-accent-soft text-accent-bright">
+                          <Sparkles size={16} aria-hidden="true" />
+                        </span>
+                        <div>
+                          <p className="text-[13px] font-medium text-ink">
+                            Interactive guided mode
+                          </p>
+                          <p className="mt-0.5 max-w-xl text-[12px] leading-5 text-muted">
+                            Step through the lesson with arrows, visual guides, and short text
+                            blocks. Jump to any step at any time.
+                          </p>
+                          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
+                            {guideSteps.length} guided {guideSteps.length === 1 ? 'step' : 'steps'}
+                          </p>
+                        </div>
+                      </div>
+                      <Button onClick={() => setGuideOpen(true)} className="shrink-0">
+                        <Play size={14} aria-hidden="true" />
+                        Start interactive guide
+                      </Button>
+                    </section>
+                  ) : null}
+                  <LessonSections lesson={lesson} />
+                </>
+              )}
 
               <nav
                 aria-label="Previous and next lessons"

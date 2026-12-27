@@ -864,8 +864,8 @@ export function ImportsPage() {
               label="Authorized source directory or ZIP archive"
               hint={
                 sourceStatus?.source_configured && sourceStatus.source_available
-                  ? `Configured source available: ${sourceStatus.source_dir}. Leave empty to use it, or enter an authorized path.`
-                  : sourceStatus?.message ?? 'Leave empty to use GENESIS_UNEXUS_SOURCE_DIR when configured.'
+                  ? 'An administrator-configured authorized source is available. Leave empty to use it, or enter another authorized source.'
+                  : sourceStatus?.message ?? 'Leave empty to use an administrator-configured source when available.'
               }
             >
               <Input
@@ -950,7 +950,9 @@ export function ImportsPage() {
               <div>
                 <p className="eyebrow">Stored import · {selected.provider}</p>
                 <h2 className="mt-1 break-all text-[18px] font-semibold tracking-[-0.02em] text-ink">{selected.source_label}</h2>
-                <p className="mt-1 break-all font-mono text-[10.5px] text-faint">{selected.source_dir}</p>
+                <p className="mt-1 break-all text-[11px] text-faint">
+                  Internal source reference: {selected.source_directory_id}
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={statusTone(selected.status)}>{selected.status}</Badge>

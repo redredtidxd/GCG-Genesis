@@ -1,4 +1,27 @@
-# GCG Genesis GPU Watcher Agent
+# GCG Genesis Agents
+
+This folder contains the official user-initiated agents for Genesis.
+
+## Genesis Compute Agent (M5.1)
+
+The standalone Compute Agent runs on a computer you own. It does not require the full Genesis
+application or PostgreSQL on that computer. It pairs with Genesis using a one-time, expiring
+pairing code, reports real hardware and runtime data, and runs only the owner-authorized
+isolated jobs that you send from Genesis.
+
+Full guide: [../docs/COMPUTE_AGENT.md](../docs/COMPUTE_AGENT.md).
+
+Key files:
+
+- `release.json`: release version, tag, requirements, assets, and notes.
+- `build_agent.py`: builds the Windows installer/portable ZIP and Linux `.deb`/tarball.
+- `release_metadata.py`: generates `SHA256SUMS.txt`, `agent-release-metadata.json`, and
+  `RELEASE_NOTES.md`.
+- `genesis_compute_agent/`: agent package (GUI, hardware detection, runner, sandbox, API
+  client, job runner).
+- `packaging/`: Inno Setup script and per-platform build helpers.
+
+## GPU Watcher Agent (legacy monitoring-only)
 
 The official, user-initiated agent for GPU Watcher. It reports hardware and
 runtime status from a compute session you control. It never starts training jobs.
