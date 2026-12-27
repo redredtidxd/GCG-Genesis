@@ -156,7 +156,7 @@ class AgentWindow:
         computer = ttk.Frame(notebook, padding=10)
         notebook.add(computer, text="This Computer")
         computer.columnconfigure(0, weight=1)
-        self.hardware_text = tk.Text(computer, height=14, wrap="word", font=("Consolas", 9.5), relief="flat", background="#f7f7f8")
+        self.hardware_text = tk.Text(computer, height=14, wrap="word", font=("Consolas", 10), relief="flat", background="#f7f7f8")
         self.hardware_text.grid(row=0, column=0, sticky="nsew")
         computer.rowconfigure(0, weight=1)
         ttk.Label(computer, textvariable=self.var_heartbeat, foreground="#555555").grid(row=1, column=0, sticky="w", pady=(6, 0))
@@ -168,7 +168,7 @@ class AgentWindow:
         jobs.rowconfigure(1, weight=1)
         jobs.rowconfigure(3, weight=1)
         ttk.Label(jobs, text="Active job", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-        self.active_text = tk.Text(jobs, height=5, wrap="word", font=("Consolas", 9.5), relief="flat", background="#f7f7f8")
+        self.active_text = tk.Text(jobs, height=5, wrap="word", font=("Consolas", 10), relief="flat", background="#f7f7f8")
         self.active_text.grid(row=1, column=0, sticky="nsew", pady=(2, 8))
         ttk.Label(jobs, text="Job history (local, last 50)", font=("Segoe UI", 10, "bold")).grid(row=2, column=0, sticky="w")
         columns = ("id", "kind", "status", "duration", "detail")
@@ -203,7 +203,7 @@ class AgentWindow:
         ttk.Label(top, textvariable=self.var_update_header, font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
         ttk.Button(top, text="Check updates", command=self.core.request_check_update).grid(row=0, column=1, padx=4)
         ttk.Button(top, text="Download verified update", command=self.core.request_download_update).grid(row=0, column=2, padx=4)
-        self.update_text = tk.Text(updates, height=16, wrap="word", font=("Consolas", 9.5), relief="flat", background="#f7f7f8")
+        self.update_text = tk.Text(updates, height=16, wrap="word", font=("Consolas", 10), relief="flat", background="#f7f7f8")
         self.update_text.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
 
     # ------------------------------------------------------------------
