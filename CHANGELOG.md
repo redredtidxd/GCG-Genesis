@@ -1,6 +1,6 @@
 # Changelog
 
-## M5.1 - Genesis Compute Agent (2026-12-26)
+## M5.1 - Genesis Compute Agent (2026-12-27)
 
 ### Standalone Compute Agent
 - New standalone agent (`agent/genesis_compute_agent/`) that runs on a computer you own without the full Genesis application or PostgreSQL. It pairs with a one-time, expiring pairing code, reports real CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime data, and runs only the owner-authorized isolated jobs that you send from Genesis.
@@ -14,7 +14,7 @@
 - `agent/build_agent.py` builds Windows installer/portable ZIP and Linux `.deb`/tarball; `agent/release_metadata.py` generates `SHA256SUMS.txt`, `agent-release-metadata.json`, and `RELEASE_NOTES.md`.
 - `.github/workflows/agent-release.yml` builds Windows and Linux artifacts, smoke-tests binaries and packages (including silent installer/uninstaller verification on Windows), generates release metadata and checksums, and publishes a GitHub Release on `agent-v*` tags.
 - Backend release service serves the catalog from `agent/release.json` and serves installed artifacts from the configured agent distribution directory (`GENESIS_AGENT_DIST_DIR`), with `X-Checksum-SHA256` and `X-Agent-Artifact` headers.
-- Windows 11 x64 artifacts were built and smoke-tested locally. The CI workflow builds and smoke-tests the Linux `.deb` and tarball on Ubuntu 22.04; those Linux packages have not yet been built or tested on the Windows build host, and the workflow has not been run yet.
+- Verification: the release workflow built and smoke-tested the Windows and Linux artifacts successfully on GitHub Actions (Windows runner and Ubuntu 22.04), and the generated checksums matched the artifacts. Local verification on Windows 11 x64 covered the interactive installer/uninstaller GUI flow, silent install/uninstall, and an end-to-end run of the frozen agent against a live local Genesis backend (pairing, heartbeat, isolated hardware job, offline/reconnect, pairing-code reuse rejection, verified update download without execution, and revocation rejection). Real Linux hardware and a CUDA GPU were not available; the Linux GUI smoke test runs headless under Xvfb.
 
 ### Genesis Workers UI
 - Workers page integrates the Add Worker wizard (identity, pairing code, device pairing, hardware verification), single-use pairing code issuance and regeneration, worker lifecycle controls, hardware compatibility checks, remote agent jobs with progress/results/cancellation, and a Download Official Agent panel with OS selector, requirements, install steps, version, release notes, and SHA-256 checksums.

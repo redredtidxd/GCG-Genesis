@@ -131,9 +131,8 @@ def main(argv: list[str] | None = None) -> int:
                         pass
             return 0
         ok = core.connect(args.api_url, args.pairing_code)
-        if not ok and not core.snapshot().get("status") in ("online", "reconnected"):
-            if args.duration <= 0:
-                return 1
+        if not ok:
+            return 1
         deadline = args.duration if args.duration > 0 else None
         core.run_forever(max_seconds=deadline)
         if deadline is None:

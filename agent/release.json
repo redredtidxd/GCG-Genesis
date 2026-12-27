@@ -2,7 +2,7 @@
   "name": "Genesis Compute Agent",
   "version": "1.0.0",
   "tag": "agent-v1.0.0",
-  "released_at": "2026-12-26",
+  "released_at": "2026-12-27",
   "minimum_genesis_version": "0.9.0",
   "protocol_version": 1,
   "changelog": [
@@ -19,6 +19,7 @@
     "An optional Python installation with PyTorch is required only for PyTorch/CUDA verification and training probes; CPU-only jobs work without it.",
     "The agent never enables Windows auto-start on its own. Background mode starts only when the user chooses it.",
     "Linux packages are produced and smoke-tested on Ubuntu 22.04 by the GitHub Actions release workflow; they are not runtime-validated on Windows build hosts.",
+    "macOS is not packaged or officially supported in 1.0.0; platform hooks for configuration paths, hardware detection, and asset matching are prepared for a future release.",
     "Official downloads are published from the Genesis server and GitHub Releases with SHA-256 checksums."
   ],
   "requirements": [

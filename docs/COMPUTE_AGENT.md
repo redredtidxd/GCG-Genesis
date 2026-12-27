@@ -271,21 +271,31 @@ Release endpoints:
 
 Tested in this repository:
 
-- Windows artifacts: built and smoke-tested on Windows 11 x64. Smoke checks covered
-  `--version`, `--help`, `--detect-hardware`, portable ZIP extraction, silent installer
-  verification, and silent uninstaller verification.
-- Linux artifacts: the CI workflow (`.github/workflows/agent-release.yml`) is configured to
-  build and smoke-test them on Ubuntu 22.04 when a tag is pushed or the workflow is
-  dispatched. Its checks cover `--version`, `--help`, `--detect-hardware`, tarball
-  extraction, `.deb` install/remove, and a GUI launch under Xvfb. The workflow has not been
-  executed yet, so the Linux packages have not been built or runtime-tested here.
+- Windows artifacts: built and smoke-tested on Windows 11 x64. Local checks covered the
+  interactive installer wizard (Next/Install/Finish and optional launch) and interactive
+  uninstaller flow, as well as `--version`, `--help`, `--detect-hardware`, portable ZIP
+  extraction, silent installer verification, silent uninstaller verification, and the
+  absence of any auto-start registry entry.
+- Linux artifacts: built and smoke-tested on Ubuntu 22.04 by the GitHub Actions release
+  workflow (`.github/workflows/agent-release.yml`). Checks cover `--version`, `--help`,
+  `--detect-hardware`, tarball extraction, `.deb` install/remove, and a headless GUI launch
+  under Xvfb. The generated release checksums matched the downloaded artifacts.
+- End-to-end local run: a frozen Windows agent paired with a live local Genesis backend
+  using SQLite, reported real hardware, heartbeated, executed an isolated `hardware_test`
+  job, went offline gracefully, reconnected with the saved credential, rejected a reused
+  pairing code, verified and saved a downloaded update without executing it, and was
+  rejected after owner revocation.
 
 Known limitations:
 
-- Linux artifacts are produced by the CI workflow; they have not been built or validated on
-  the Windows build host and the workflow still needs its first successful run.
-- The Windows installer UI flow is not automated; only silent install/uninstall is tested.
-- Real Linux hardware and a real CUDA GPU were not available in the build environment.
+- Linux artifacts are built and tested in CI; they were not runtime-validated on the Windows
+  build host, and real Linux hardware was not available for manual testing.
+- The interactive Windows installer UI flow was exercised locally, but CI automates only the
+  silent install/uninstall verification.
+- Real CUDA GPU hardware was not available in the build or CI environment; CUDA remains
+  unverified unless a suitable local GPU and Python runtime report it.
+- macOS is not packaged or officially supported in 1.0.0. Platform hooks for configuration
+  paths, hardware detection, and asset matching are prepared for a future macOS release.
 - PyTorch/CUDA verification requires a Python runtime; without it, CUDA is not reported as
   available.
 - Artifacts are not guaranteed byte-identical across rebuilds; always verify SHA-256 before
