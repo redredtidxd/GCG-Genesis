@@ -40,8 +40,20 @@ correct unless it was actually observed from the running configuration or the se
 - **Google OAuth / Drive:** client ID, client secret, encryption key and callback URL
   (`<public-url>/api/v1/integrations/google-drive/callback`). Configuration being complete does
   not prove a real Google connection; complete the consent flow to verify it.
-- **Backups:** newest `genesis-backup-*` folder in `GENESIS_BACKUP_DIR` (default
-  `/var/backups/genesis`) and its age (warning if older than 48 h).
+- **Backups:** newest `genesis-backup-*` folder or encrypted archive in `GENESIS_BACKUP_DIR`
+  (default `/var/backups/genesis`), its age (warning if older than 48 h), encryption (warning
+  for unencrypted backups) and SHA-256 checksum file.
+
+Honesty rules added in 0.9.1 hardening:
+- **SMTP** is `warning` when configured until a real test email is accepted; only then `ok`.
+- **Google OAuth/Drive** is `warning` when configured until an account completes the OAuth flow
+  over an HTTPS callback; only then `ok`.
+- **Workers** counts only workers with a fresh heartbeat (`heartbeat_expires_at > now`); stale or
+  `activating` units are not shown as online.
+- **Compute agents** validates the artifacts listed in `agent/release.json` (presence + computed
+  SHA-256), never an arbitrary non-empty directory. Partial packages are a warning.
+- **Rate limiting** is `ok` only when Redis is configured and answers `PING`; otherwise warning.
+- **Update check** ignores `agent-v*` tags (they belong to the Compute Agent, not the backend).
 - **Storage:** artifact root writable and free disk space.
 - **Permissions:** `/etc/genesis/genesis.env`, admin key file and artifact root are not readable
   or writable by other users (only checked when visible from the API process).

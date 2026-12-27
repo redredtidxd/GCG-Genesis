@@ -186,6 +186,16 @@ export interface ConsoleUserList {
   offset: number;
 }
 
+export interface UserPasswordResetResult {
+  user_id: string;
+  email: string;
+  message: string;
+  reset_link: string | null;
+  email_sent: boolean;
+  expires_at: string;
+  must_change_password: boolean;
+}
+
 export interface InfrastructureWorker {
   id: string;
   name: string;
@@ -193,6 +203,8 @@ export interface InfrastructureWorker {
   status: string;
   enabled: boolean;
   last_heartbeat_at: string | null;
+  heartbeat_fresh?: boolean;
+  connection_status?: string | null;
   cpu_count: number | null;
   ram_total_mb: number | null;
   gpu_info: unknown;
@@ -406,6 +418,11 @@ export const adminApi = {
     }),
   reactivateUser: (userId: string, reason: string) =>
     adminRequest<ConsoleUser>(`/users/${encodeURIComponent(userId)}/reactivate`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, confirm: true }),
+    }),
+  resetUserPassword: (userId: string, reason: string) =>
+    adminRequest<UserPasswordResetResult>(`/users/${encodeURIComponent(userId)}/password-reset`, {
       method: 'POST',
       body: JSON.stringify({ reason, confirm: true }),
     }),

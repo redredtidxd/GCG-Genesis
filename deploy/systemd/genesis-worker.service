@@ -2,6 +2,9 @@
 Description=GCG Genesis training and evaluation worker (v0.9.1)
 After=network-online.target genesis-api.service postgresql.service
 Wants=network-online.target postgresql.service
+# Stop restarting after repeated failures (for example missing worker token).
+StartLimitIntervalSec=300
+StartLimitBurst=3
 
 [Service]
 Type=simple
@@ -9,9 +12,11 @@ User=genesis
 Group=genesis
 WorkingDirectory=/opt/genesis/backend
 EnvironmentFile=/etc/genesis/genesis.env
+# Reads GENESIS_WORKER_API_URL, GENESIS_WORKER_TOKEN (or GENESIS_WORKER_ENROLLMENT_TOKEN).
+# The worker talks to the API over HTTPS; never put raw tokens on the command line.
 ExecStart=/opt/genesis/backend/.venv/bin/python -m app.worker.worker
 Restart=on-failure
-RestartSec=5
+RestartSec=10
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

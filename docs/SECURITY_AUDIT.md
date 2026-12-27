@@ -1,5 +1,31 @@
 # GCG Genesis M5 — Secret and repository audit
 
+## 0.9.1 hardening status (2026-12-27)
+
+- **F7 (rate limiting):** shared Redis fixed-window limiter (`GENESIS_REDIS_URL`, stdlib RESP
+  client, automatic in-memory fallback when Redis is down) covers login, registration, password
+  recovery, admin login, worker enrollment/pairing/heartbeat, API requests and uploads. Readiness
+  reports `ok` only when Redis answers.
+- **Password recovery:** email recovery remains (single-use hashed tokens, TTL, generic responses,
+  session revocation, notification email, audit). Added server CLI recovery without SMTP
+  (`reset-owner`, `reset-user`), admin-console reset links, and forced password change
+  (`must_change_password`, migration 0016). No universal password exists; only Argon2id hashes
+  are stored.
+- **Observability:** rotating JSON application logs in `GENESIS_LOG_DIR` with redaction of
+  tokens/passwords/otpauth URIs; the admin console reads files instead of requiring journald
+  permissions.
+- **Backups:** optional AES-256-GCM encryption + SHA-256 + retention + systemd timer + off-site
+  hook; existing backups are never deleted before a verified new one exists.
+- **Workers:** only fresh heartbeats count as online; the local worker unit stops after repeated
+  failures and remains stopped when no token is configured; plain HTTP to public hosts is refused.
+- **Update check:** agent releases no longer appear as newer backend releases.
+- **Ownership:** only the workspace owner can change roles; the owner role cannot be granted
+  through the role endpoint and cannot be self-changed, so a normal HTTP request cannot escalate
+  to Owner.
+- **Open items:** F6 organizations/teams, F8 Simple/Avanzado modes, F11 real Google OAuth
+  verification (needs credentials), F12 CVE/SBOM, normal-user MFA.
+
+
 **Date:** 2026-12-26  
 **Repository:** `https://github.com/redredtidxd/GCG-Genesis` (public)  
 **Scope:** working tree and complete Git history reachable from all branches, plus `.gitignore`, examples, installer, Docker files, docs and workflows.  

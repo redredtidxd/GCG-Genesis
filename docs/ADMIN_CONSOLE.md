@@ -104,7 +104,15 @@ the stored TOTP secret cannot be decrypted and recovery is required.
 | **Modelos y entrenamiento** | Registered models and versions, running/queued/failed/completed trainings, remote jobs, available workers, recent training history with progress, loss and errors. |
 | **Sistema** | Non-secret operational configuration (secrets only as configured yes/no), services and integrations status, filtered API logs (secrets redacted), real SMTP test email. |
 | **Seguridad** | Active admin sessions with IP/user-agent and revoke controls, failed attempts (24 h and accumulated), lockout state, security configuration, administrative audit events. |
-| **Mantenimiento** | Update check against GitHub Releases (read-only; never auto-deploys), backup list and age, artifact count/size, read-only integrity verification of database + artifact SHA-256 checksums, exact maintenance/recovery commands. |
+| **Mantenimiento** | Update check against GitHub Releases (only backend releases are compared with the API version; `agent-v*` tags are reported as a separate Compute Agent component), backup list and age, encrypted backup status, artifact count/size, read-only integrity verification of database + artifact SHA-256 checksums, exact maintenance/recovery commands. |
+
+## Password recovery from the console
+
+Open **Usuarios → Restablecer contraseña** to start a reset for any workspace account,
+including the Owner. Genesis revokes active sessions, creates a single-use expiring link and
+forces a password change at the next sign-in. If SMTP is configured the link is emailed; if
+not, the link is shown once to the authenticated admin. Existing passwords are never shown or
+set by the admin. Full procedure: [RECOVERY.md](RECOVERY.md).
 
 Dangerous actions (deleting data, restoring backups, restarting services) are **not** executed
 from the console. They require SSH, explicit confirmation and the commands documented in

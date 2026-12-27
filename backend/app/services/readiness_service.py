@@ -27,8 +27,10 @@ from sqlalchemy.orm import Session
 
 from app import __version__
 from app.core.config import BACKEND_DIR, Settings, get_settings
+from app.core.rate_limit import redis_status
 from app.core.utils import utcnow
-from app.models.admin_console import AdminAccount
+from app.models.admin_console import AdminAccount, AdminSecurityEvent
+from app.services.agent_release_service import agent_distribution_state, load_release
 from app.models.artifact import Artifact
 from app.models.compute import ComputeEnvironment
 from app.models.google_drive import GoogleDriveConnection
@@ -378,23 +380,44 @@ def _file_integrity_check(settings: Settings, db: Session) -> ReadinessCheck:
     )
 
 
+def _backup_entries(directory: Path) -> list[dict[str, Any]]:
+    backups: list[dict[str, Any]] = []
+    if not directory.is_dir():
+        return backups
+    try:
+        for entry in sorted(directory.iterdir(), key=lambda item: item.stat().st_mtime, reverse=True):
+            if not entry.name.startswith("genesis-backup-"):
+                continue
+            if entry.is_dir():
+                stat = entry.stat()
+                backups.append(
+                    {
+                        "name": entry.name,
+                        "size_bytes": sum(f.stat().st_size for f in entry.rglob("*") if f.is_file()),
+                        "modified_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
+                        "encrypted": False,
+                    }
+                )
+            elif entry.is_file() and (entry.name.endswith(".tar.gz.enc") or entry.name.endswith(".tar.gz")):
+                stat = entry.stat()
+                checksum_path = entry.with_name(entry.name + ".sha256")
+                backups.append(
+                    {
+                        "name": entry.name,
+                        "size_bytes": stat.st_size,
+                        "modified_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
+                        "encrypted": entry.name.endswith(".enc"),
+                        "checksum_file": checksum_path.is_file(),
+                    }
+                )
+    except OSError:
+        return []
+    return backups[:20]
+
+
 def _backup_check(settings: Settings) -> tuple[ReadinessCheck, list[dict[str, Any]]]:
     directory = Path(settings.backup_dir or BACKUP_DEFAULT_DIR)
-    backups: list[dict[str, Any]] = []
-    if directory.is_dir():
-        try:
-            for entry in sorted(directory.iterdir(), key=lambda item: item.stat().st_mtime, reverse=True)[:20]:
-                if entry.is_dir() and entry.name.startswith("genesis-backup-"):
-                    stat = entry.stat()
-                    backups.append(
-                        {
-                            "name": entry.name,
-                            "size_bytes": sum(f.stat().st_size for f in entry.rglob("*") if f.is_file()),
-                            "modified_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
-                        }
-                    )
-        except OSError:
-            backups = []
+    backups = _backup_entries(directory)
     if not backups:
         return (
             _check(
@@ -436,15 +459,67 @@ def _backup_check(settings: Settings) -> tuple[ReadinessCheck, list[dict[str, An
             ),
             backups,
         )
+    newest = backups[0]
+    age_hours = int(age.total_seconds() // 3600)
+    if not newest.get("encrypted"):
+        return (
+            _check(
+                key="backups",
+                name="Backups",
+                category="backups",
+                status="warning",
+                meaning="A recent backup exists, but it is not encrypted.",
+                why="Unencrypted backups expose the database and artifacts if the backup storage is copied or leaked.",
+                missing=(
+                    f"Newest backup {newest['name']} is unencrypted. "
+                    + (
+                        "GENESIS_BACKUP_ENCRYPTION_KEY is not set."
+                        if not settings.backup_encryption_key
+                        else "Set GENESIS_BACKUP_ENCRYPTION_KEY and create a new backup; existing backups are kept."
+                    )
+                ),
+                how_to_fix="Set a long random GENESIS_BACKUP_ENCRYPTION_KEY in /etc/genesis/genesis.env, then run the backup script.",
+                commands=[
+                    "sudo sed -i 's/^GENESIS_BACKUP_ENCRYPTION_KEY=.*/GENESIS_BACKUP_ENCRYPTION_KEY=<long-random-passphrase>/' /etc/genesis/genesis.env",
+                    "sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env bash /opt/genesis/deploy/scripts/backup.sh /var/backups/genesis",
+                ],
+                requires_ssh=True,
+                requires_manual=True,
+                requires_credentials=True,
+                details=f"Newest: {newest['name']} ({age_hours} h ago). Existing unencrypted backups were not deleted.",
+            ),
+            backups,
+        )
+    if not newest.get("checksum_file", True):
+        return (
+            _check(
+                key="backups",
+                name="Backups",
+                category="backups",
+                status="warning",
+                meaning="The newest encrypted backup is missing its SHA-256 checksum file.",
+                why="The checksum proves the archive was not modified after creation.",
+                missing=f"Missing {newest['name']}.sha256.",
+                how_to_fix="Re-run the backup script; it writes and verifies the SHA-256 file.",
+                commands=["sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env bash /opt/genesis/deploy/scripts/backup.sh /var/backups/genesis"],
+                requires_ssh=True,
+                requires_manual=True,
+            ),
+            backups,
+        )
     return (
         _check(
             key="backups",
             name="Backups",
             category="backups",
             status="ok",
-            meaning="A recent verified backup folder exists.",
-            why="Allows recovery after data loss.",
-            details=f"Newest: {backups[0]['name']} ({int(age.total_seconds() // 3600)} h ago). Backups are not encrypted by default.",
+            meaning="A recent encrypted backup archive with SHA-256 checksum exists.",
+            why="Allows recovery after data loss without exposing data at rest.",
+            details=(
+                f"Newest: {newest['name']} ({age_hours} h ago, encrypted=yes, checksum=yes). "
+                f"Retention keeps the newest {settings.backup_retention_count} backup(s). "
+                "Run `python -m app.ops.backup verify <path>` and test a restore periodically."
+            ),
         ),
         backups,
     )
@@ -823,14 +898,28 @@ def build_readiness(db: Session, settings: Settings | None = None) -> ReadinessR
         )
 
     # 11. Workers
+    now_workers = utcnow()
     workers_total = int(db.scalar(select(func.count(Worker.id))) or 0)
-    workers_online = int(db.scalar(select(func.count(Worker.id)).where(Worker.status == "online")) or 0)
+    workers_online = int(
+        db.scalar(
+            select(func.count(Worker.id)).where(
+                Worker.status == "online",
+                Worker.heartbeat_expires_at.is_not(None),
+                Worker.heartbeat_expires_at > now_workers,
+            )
+        )
+        or 0
+    )
+    workers_stale = int(
+        db.scalar(select(func.count(Worker.id)).where(Worker.status == "online")) or 0
+    ) - workers_online
+    worker_unit_state, worker_unit_detail = systemd_state("genesis-worker", settings)
     if settings.training_inline_execution:
-        workers_status: ReadinessStatus = "ok" if workers_online or workers_total else "warning"
-        workers_missing = None if workers_online or workers_total else "No remote worker registered; jobs run inline in the API process."
+        workers_status: ReadinessStatus = "ok" if workers_online > 0 else "warning"
+        workers_missing = None if workers_online > 0 else "No worker has a fresh heartbeat; jobs run inline in the API process."
     else:
         workers_status = "ok" if workers_online > 0 else "warning"
-        workers_missing = None if workers_online > 0 else "GENESIS_TRAINING_INLINE_EXECUTION=false but no worker is online."
+        workers_missing = None if workers_online > 0 else "GENESIS_TRAINING_INLINE_EXECUTION=false but no worker has a fresh heartbeat."
     checks.append(
         _check(
             key="workers",
@@ -847,26 +936,33 @@ def build_readiness(db: Session, settings: Settings | None = None) -> ReadinessR
             ],
             requires_ssh=workers_status != "ok",
             requires_manual=workers_status != "ok",
-            details=f"{workers_online} online of {workers_total} registered; inline execution={settings.training_inline_execution}.",
+            details=(
+                f"{workers_online} online with fresh heartbeat of {workers_total} registered "
+                f"({workers_stale} stale); inline execution={settings.training_inline_execution}; "
+                f"genesis-worker unit: {worker_unit_state} ({worker_unit_detail})."
+            ),
         )
     )
 
     # 12. Agents
-    dist_dir = Path(settings.agent_dist_dir) if settings.agent_dist_dir else None
-    dist_ready = bool(dist_dir and dist_dir.is_dir() and any(dist_dir.iterdir()))
     connected_envs = int(
         db.scalar(select(func.count(ComputeEnvironment.id)).where(ComputeEnvironment.status == "connected")) or 0
     )
-    if dist_ready:
+    agent_status, agent_detail = agent_distribution_state(settings)
+    try:
+        manifest = load_release()
+    except Exception:  # noqa: BLE001
+        manifest = None
+    if agent_status == "ok":
         checks.append(
             _check(
                 key="agents",
                 name="Compute agents",
                 category="compute",
                 status="ok",
-                meaning="Downloadable agent artifacts are configured and connected compute environments are visible.",
-                why="Users install the desktop agent to connect remote GPUs.",
-                details=f"Artifacts: {dist_dir}. Connected compute environments: {connected_envs}.",
+                meaning="Every artifact listed in the agent release manifest exists on this server and its SHA-256 is computed for download.",
+                why="Users install the desktop agent to connect remote GPUs; incomplete packages fail at install time.",
+                details=f"{agent_detail} Connected compute environments: {connected_envs}.",
             )
         )
     else:
@@ -875,33 +971,77 @@ def build_readiness(db: Session, settings: Settings | None = None) -> ReadinessR
                 key="agents",
                 name="Compute agents",
                 category="compute",
-                status="not_configured",
-                meaning="Agent installer artifacts are not present on the server yet.",
-                why="Without artifacts the Download page reports the agent as unavailable.",
-                missing="GENESIS_AGENT_DIST_DIR is empty or has no files.",
-                how_to_fix="Build or copy the verified agent release bundle into the dist folder and set GENESIS_AGENT_DIST_DIR.",
+                status="warning" if agent_status == "warning" else "not_configured",
+                meaning="The agent release manifest exists but the verified download packages are incomplete.",
+                why="Without verified packages users cannot install the Compute Agent or connect remote GPUs.",
+                missing=agent_detail,
+                how_to_fix="Publish the release artifacts on the server and verify them against agent/release.json.",
                 commands=[
-                    "sudo install -d -o genesis -g genesis -m 0755 /var/lib/genesis/agent-dist",
+                    "ls -la /opt/genesis/agent/dist",
                     "grep GENESIS_AGENT_DIST_DIR /etc/genesis/genesis.env",
-                    "sudo systemctl restart genesis-api",
+                    "sudo bash /opt/genesis/deploy/scripts/publish-agent-dist.sh",
                 ],
                 requires_ssh=True,
                 requires_manual=True,
-                details=f"Connected compute environments: {connected_envs}.",
+                details=(
+                    f"Release: {manifest.get('tag') if isinstance(manifest, dict) else 'unknown'} · "
+                    f"Connected compute environments: {connected_envs}."
+                ),
             )
         )
 
     # 13. SMTP
-    if settings.email_delivery == "smtp" and settings.smtp_host:
+    smtp_configured = settings.email_delivery == "smtp" and bool(settings.smtp_host)
+    smtp_verified_at = None
+    if smtp_configured:
+        try:
+            smtp_verified_at = db.scalar(
+                select(func.max(AdminSecurityEvent.created_at)).where(
+                    AdminSecurityEvent.kind == "admin.test_email",
+                )
+            )
+            latest_test = db.scalar(
+                select(AdminSecurityEvent)
+                .where(AdminSecurityEvent.kind == "admin.test_email")
+                .order_by(AdminSecurityEvent.created_at.desc())
+                .limit(1)
+            )
+            if latest_test is not None and (latest_test.details or {}).get("success") is False:
+                smtp_verified_at = None
+        except SQLAlchemyError:
+            db.rollback()
+            smtp_verified_at = None
+    if smtp_configured and smtp_verified_at is not None:
         checks.append(
             _check(
                 key="smtp",
                 name="SMTP email",
                 category="integrations",
                 status="ok",
-                meaning="SMTP is configured for password recovery and verification emails.",
-                why="Without email, users cannot recover passwords.",
-                details=f"Host {settings.smtp_host}:{settings.smtp_port}, STARTTLS={settings.smtp_starttls}. Delivery is not verified until you send a test email.",
+                meaning="SMTP is configured and the last real test email was accepted by the server.",
+                why="Password recovery and verification emails depend on SMTP delivery.",
+                details=(
+                    f"Host {settings.smtp_host}:{settings.smtp_port}, STARTTLS={settings.smtp_starttls}. "
+                    f"Last successful test email accepted on {smtp_verified_at.isoformat() if smtp_verified_at else 'unknown'}."
+                ),
+            )
+        )
+    elif smtp_configured:
+        checks.append(
+            _check(
+                key="smtp",
+                name="SMTP email",
+                category="integrations",
+                status="warning",
+                meaning="SMTP is configured but delivery has not been verified with a successful test email.",
+                why="A wrong password, port or TLS setting silently blocks password recovery.",
+                missing="No successful test email recorded yet (or the last test failed).",
+                how_to_fix="Open System > Probar envío SMTP and send a real test email, or run the smtp-check command.",
+                commands=[
+                    "cd /opt/genesis/backend && sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env smtp-check",
+                ],
+                requires_manual=True,
+                details=f"Host {settings.smtp_host}:{settings.smtp_port}. Day-to-day recovery works only after a real email arrives.",
             )
         )
     else:
@@ -938,17 +1078,42 @@ def build_readiness(db: Session, settings: Settings | None = None) -> ReadinessR
         oauth_missing.append(f"GENESIS_GOOGLE_DRIVE_REDIRECT_URI must equal {expected_redirect}")
     if not oauth_missing:
         connections = int(db.scalar(select(func.count(GoogleDriveConnection.id))) or 0)
-        checks.append(
-            _check(
-                key="google_oauth",
-                name="Google OAuth / Drive",
-                category="integrations",
-                status="ok",
-                meaning="Google OAuth credentials and token encryption key are configured.",
-                why="Google Drive import needs OAuth credentials and an encryption key for stored tokens.",
-                details=f"Callback URL: {expected_redirect}. Connected Drive accounts: {connections}. Use the Drive guide to verify a real connection.",
+        https_callback = expected_redirect.lower().startswith("https://")
+        if connections > 0 and https_callback:
+            checks.append(
+                _check(
+                    key="google_oauth",
+                    name="Google OAuth / Drive",
+                    category="integrations",
+                    status="ok",
+                    meaning="Google OAuth is configured, the callback uses HTTPS and at least one Drive account is connected.",
+                    why="Google Drive import needs OAuth credentials, a secure callback and encrypted stored tokens.",
+                    details=f"Callback URL: {expected_redirect}. Connected Drive accounts: {connections}.",
+                )
             )
-        )
+        else:
+            checks.append(
+                _check(
+                    key="google_oauth",
+                    name="Google OAuth / Drive",
+                    category="integrations",
+                    status="warning",
+                    meaning="Google OAuth credentials are configured but no Drive account has completed the OAuth flow yet.",
+                    why="Configuration alone does not prove the callback, consent screen and scopes work.",
+                    missing=(
+                        "Callback URL is not HTTPS."
+                        if not https_callback
+                        else "No Google Drive account is connected yet."
+                    ),
+                    how_to_fix="Follow the Google Drive guide, register the exact callback URL in Google Cloud Console and connect one account from Google Drive.",
+                    commands=[
+                        "sudo grep -E 'GENESIS_GOOGLE_|GENESIS_INTEGRATION_ENCRYPTION_KEY' /etc/genesis/genesis.env",
+                    ],
+                    requires_manual=True,
+                    requires_credentials=True,
+                    details=f"Callback URL: {expected_redirect}. Connected Drive accounts: {connections}.",
+                )
+            )
     else:
         checks.append(
             _check(
@@ -1081,19 +1246,33 @@ def build_readiness(db: Session, settings: Settings | None = None) -> ReadinessR
     )
 
     # 21. Rate limiting
+    redis_ok, redis_detail = redis_status()
     checks.append(
         _check(
             key="rate_limiting",
             name="Rate limiting",
             category="security",
-            status="warning",
-            meaning="Login, admin login, registration, pairing and worker limits exist in process memory.",
-            why="In-memory limits reset on restart and are not shared between multiple API processes.",
-            missing="A shared limiter (for example Redis) is not implemented (audit finding F7).",
-            how_to_fix="Run a single API process for now; plan Redis-backed shared limits before scaling horizontally.",
-            commands=["systemctl show genesis-api -p NRestarts --value", "journalctl -u genesis-api -n 20 --no-pager"],
-            requires_manual=False,
-            details="Admin console adds persistent account lockout in the database after repeated failures.",
+            status="ok" if redis_ok else "warning",
+            meaning=(
+                "Login, registration, password recovery, admin login, worker enrollment/pairing, "
+                "API requests and uploads share Redis-backed rate limits across processes."
+                if redis_ok
+                else "Rate limits exist, but they are kept in process memory."
+            ),
+            why="In-memory limits reset on restart and are not shared between multiple API processes or servers.",
+            missing=None if redis_ok else redis_detail + " Set GENESIS_REDIS_URL=redis://127.0.0.1:6379/0 and restart.",
+            how_to_fix="Install Redis locally, set GENESIS_REDIS_URL in /etc/genesis/genesis.env and restart both services.",
+            commands=[
+                "sudo apt-get install -y redis-server",
+                "sudo systemctl enable --now redis-server",
+                "redis-cli ping",
+                "sudo sed -i 's|^GENESIS_REDIS_URL=.*|GENESIS_REDIS_URL=redis://127.0.0.1:6379/0|' /etc/genesis/genesis.env",
+                "sudo systemctl restart genesis-api genesis-worker",
+            ],
+            requires_ssh=not redis_ok,
+            requires_manual=not redis_ok,
+            details=redis_detail
+            + " Admin console adds persistent account lockout in the database after repeated failures.",
         )
     )
 
@@ -1327,9 +1506,10 @@ def _build_guides(
                 ),
                 SetupStep(
                     title="Restart and send a test email",
-                    detail="Restart the API, then use the Test email button in the admin console (System → SMTP) or call the endpoint with an admin session and CSRF token.",
+                    detail="Restart the API, check the connection from the server CLI, then use the Test email button in the admin console (Sistema → Probar envío SMTP). The smtp check only turns ok after a successful test email.",
                     commands=[
                         "sudo systemctl restart genesis-api genesis-worker",
+                        "cd /opt/genesis/backend && sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env smtp-check",
                         "curl -s -X POST https://genesis-gcg.duckdns.org/api/v1/admin/console/readiness/test-email -H 'Content-Type: application/json' -H 'X-CSRF-Token: <admin-csrf>' --cookie 'gcg_admin_session=<cookie>' -d '{\"to\":\"you@example.com\",\"confirm\":true}'",
                     ],
                 ),
@@ -1400,29 +1580,42 @@ def _build_guides(
             status=backup_status,
             steps=[
                 SetupStep(
-                    title="Create the backup folder",
-                    detail="Only the genesis user should read backups. Backups are not encrypted by the script.",
-                    commands=["sudo install -d -o genesis -g genesis -m 0700 /var/backups/genesis"],
-                ),
-                SetupStep(
-                    title="Run the verified backup now",
-                    detail="The script dumps PostgreSQL, copies artifacts and verifies the archive.",
-                    commands=["sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env bash /opt/genesis/deploy/scripts/backup.sh /var/backups/genesis"],
-                ),
-                SetupStep(
-                    title="Schedule daily backups",
-                    detail="Add a cron entry for the genesis user and check the log.",
+                    title="Create the backup folder and encryption key",
+                    detail="Only the genesis user should read backups. Set GENESIS_BACKUP_ENCRYPTION_KEY (long random value) in /etc/genesis/genesis.env and keep a copy offline: restore needs the same key. Existing backups are never deleted by hand.",
+                    technical="New backups become genesis-backup-<timestamp>.tar.gz.enc (AES-256-GCM) + .sha256. Without the key the legacy unencrypted folder is kept and this check stays a warning.",
                     commands=[
-                        "sudo crontab -u genesis -e",
-                        "# 15 3 * * * GENESIS_ENV_FILE=/etc/genesis/genesis.env /bin/bash /opt/genesis/deploy/scripts/backup.sh /var/backups/genesis >> /var/log/genesis/backup.log 2>&1",
-                        "sudo tail -n 20 /var/log/genesis/backup.log",
+                        "sudo install -d -o genesis -g genesis -m 0700 /var/backups/genesis",
+                        "python3 -c \"import secrets; print(secrets.token_urlsafe(48))\"",
+                        "sudo nano /etc/genesis/genesis.env",
                     ],
                 ),
                 SetupStep(
-                    title="Test a restore on a separate database",
-                    detail="Restore into a temporary database/folder first. Never test a restore over production data.",
+                    title="Run the verified backup now",
+                    detail="The script dumps PostgreSQL, copies artifacts, encrypts the archive, writes SHA-256 and verifies it. Rotation keeps the newest GENESIS_BACKUP_RETENTION_COUNT backups (default 14).",
+                    commands=["sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env bash /opt/genesis/deploy/scripts/backup.sh /var/backups/genesis"],
+                ),
+                SetupStep(
+                    title="Schedule daily backups with systemd timers",
+                    detail="The repository includes genesis-backup.service and genesis-backup.timer (daily at 03:15, persistent). Enable the timer and check the journal.",
                     commands=[
-                        "# Review: sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env bash /opt/genesis/deploy/scripts/restore.sh <backup-folder>",
+                        "sudo install -m 644 /opt/genesis/deploy/systemd/genesis-backup.service /etc/systemd/system/",
+                        "sudo install -m 644 /opt/genesis/deploy/systemd/genesis-backup.timer /etc/systemd/system/",
+                        "sudo systemctl daemon-reload && sudo systemctl enable --now genesis-backup.timer",
+                        "systemctl list-timers genesis-backup.timer --no-pager",
+                    ],
+                ),
+                SetupStep(
+                    title="Off-site copy (recommended)",
+                    detail="Set GENESIS_BACKUP_OFFSITE_COMMAND to a command that receives the finished backup path as its last argument (for example an rclone copy to encrypted remote storage). Failures are logged without deleting the local backup.",
+                    technical="GENESIS_BACKUP_OFFSITE_COMMAND='rclone copy --config /etc/genesis/rclone.conf' # your script receives <backup-path> as $1",
+                ),
+                SetupStep(
+                    title="Verify and test a restore",
+                    detail="Verify the new backup first and test a restore on a separate database. Restoring production requires stopping genesis-api and passing --force explicitly.",
+                    commands=[
+                        "cd /opt/genesis/backend && sudo -u genesis .venv/bin/python -m app.ops.backup verify /var/backups/genesis/<backup>.tar.gz.enc",
+                        "# Test restore on a separate DB/artifact path, then for real: sudo systemctl stop genesis-api genesis-worker",
+                        "# sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env bash /opt/genesis/deploy/scripts/restore.sh <backup> --force",
                         "ls -lah /var/backups/genesis | tail",
                     ],
                 ),
@@ -1448,6 +1641,15 @@ def _build_guides(
                 SetupStep(
                     title="Re-enroll your authenticator and sign in again",
                     detail=f"Open {base}/admin, enter the new password and the new TOTP code.",
+                ),
+                SetupStep(
+                    title="Workspace account (including Owner) without SMTP",
+                    detail="If a normal account or the Owner forgot the password and SMTP is disabled, reset it from the server CLI. The command selects the exact account, asks for a new password (hidden), revokes all sessions and reset links, and forces the account to choose another password at the next sign-in. There is no universal password.",
+                    technical="Owner: python -m app.admin_cli --env-file /etc/genesis/genesis.env reset-owner [--email owner@example.com]. Any user: ... reset-user --email user@example.com. The admin console can also start a one-time reset link from Usuarios.",
+                    commands=[
+                        "cd /opt/genesis/backend && sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env reset-owner",
+                        "cd /opt/genesis/backend && sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env reset-user --email user@example.com",
+                    ],
                 ),
             ],
             requires_ssh=True,

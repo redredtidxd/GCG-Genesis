@@ -105,6 +105,7 @@ class UserResponse(BaseModel):
 class AuthResponse(BaseModel):
     user: UserResponse
     csrf_token: str
+    force_credential_change: bool = False
 
 
 class AuthStateResponse(BaseModel):

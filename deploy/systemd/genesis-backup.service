@@ -1,0 +1,17 @@
+[Unit]
+Description=GCG Genesis automated verified backup (v0.9.1)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=genesis
+Group=genesis
+EnvironmentFile=/etc/genesis/genesis.env
+Environment=GENESIS_ENV_FILE=/etc/genesis/genesis.env
+ExecStart=/bin/bash /opt/genesis/deploy/scripts/backup.sh /var/backups/genesis
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/genesis /var/backups/genesis /var/log/genesis

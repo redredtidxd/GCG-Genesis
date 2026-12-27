@@ -132,10 +132,12 @@ def login(payload: LoginRequest, request: Request, response: Response, db: DbSes
     return AuthResponse(
         user=UserResponse.model_validate(user),
         csrf_token=csrf_token,
+        force_credential_change=bool(user.must_change_password),
     )
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="End the current session")
+@router.post(
+    "/logout", status_code=status.HTTP_204_NO_CONTENT, summary="End the current session")
 def logout(auth: CsrfAuth, db: DbSession, response: Response) -> Response:
     auth_service.logout_user(db, auth.user, auth.session)
     auth_service.clear_session_cookie(response, get_settings())
@@ -148,6 +150,7 @@ def read_me(auth: CurrentAuth) -> AuthResponse:
     return AuthResponse(
         user=UserResponse.model_validate(auth.user),
         csrf_token=auth.session.csrf_token,
+        force_credential_change=bool(auth.user.must_change_password),
     )
 
 
@@ -199,7 +202,11 @@ def verify_email(payload: VerifyEmailRequest, request: Request, response: Respon
         db, payload, user_agent=agent, ip_address=ip
     )
     auth_service.set_session_cookie(response, raw_token, get_settings())
-    return AuthResponse(user=UserResponse.model_validate(user), csrf_token=csrf_token)
+    return AuthResponse(
+        user=UserResponse.model_validate(user),
+        csrf_token=csrf_token,
+        force_credential_change=bool(user.must_change_password),
+    )
 
 
 @router.post(

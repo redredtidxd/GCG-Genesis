@@ -270,16 +270,23 @@ export function AdminUsersSection() {
   const loader = useCallback(() => adminApi.users({ search: query, limit: 100 }), [query]);
   const { data, error, loading, reload } = useLoad(loader);
   const [target, setTarget] = useState<ConsoleUser | null>(null);
-  const [action, setAction] = useState<'suspend' | 'reactivate'>('suspend');
+  const [action, setAction] = useState<'suspend' | 'reactivate' | 'reset'>('suspend');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resetLink, setResetLink] = useState<string | null>(null);
 
-  const openAction = (user: ConsoleUser, nextAction: 'suspend' | 'reactivate') => {
+  const openAction = (user: ConsoleUser, nextAction: 'suspend' | 'reactivate' | 'reset') => {
     setTarget(user);
     setAction(nextAction);
-    setReason(nextAction === 'suspend' ? '' : 'Access restored by the owner.');
+    setReason(
+      nextAction === 'suspend'
+        ? ''
+        : nextAction === 'reactivate'
+          ? 'Access restored by the owner.'
+          : 'Password reset requested by the account owner.',
+    );
     setActionError(null);
   };
 
@@ -296,10 +303,16 @@ export function AdminUsersSection() {
     try {
       if (action === 'suspend') {
         await adminApi.suspendUser(target.id, reason.trim());
+        setResetLink(null);
         setNotice(`Cuenta ${target.email} suspendida. Sus sesiones se cerraron.`);
-      } else {
+      } else if (action === 'reactivate') {
         await adminApi.reactivateUser(target.id, reason.trim());
+        setResetLink(null);
         setNotice(`Cuenta ${target.email} reactivada.`);
+      } else {
+        const result = await adminApi.resetUserPassword(target.id, reason.trim());
+        setResetLink(result.reset_link);
+        setNotice(result.message);
       }
       setTarget(null);
       await reload();
@@ -326,11 +339,38 @@ export function AdminUsersSection() {
       {error ? <SectionError message={error} /> : null}
       {notice ? (
         <Alert variant="success" className="items-start">
-          <div className="flex items-center justify-between gap-2">
-            <span>{notice}</span>
-            <button type="button" className="text-[11px] underline" onClick={() => setNotice(null)}>
-              Cerrar
-            </button>
+          <div className="w-full space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <span>{notice}</span>
+              <button
+                type="button"
+                className="text-[11px] underline"
+                onClick={() => {
+                  setNotice(null);
+                  setResetLink(null);
+                }}
+              >
+                Cerrar
+              </button>
+            </div>
+            {resetLink ? (
+              <div className="space-y-2 rounded-md border border-line bg-canvas/70 p-2.5">
+                <p className="break-all font-mono text-[11px] text-subtle">{resetLink}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void navigator.clipboard?.writeText(resetLink)}
+                  >
+                    Copiar enlace
+                  </Button>
+                </div>
+                <p className="text-[11px] text-faint">
+                  Este enlace de un solo uso se muestra solo una vez. Entrégalo por un canal de confianza;
+                  caduca automáticamente y el usuario deberá elegir otra contraseña al entrar.
+                </p>
+              </div>
+            ) : null}
           </div>
         </Alert>
       ) : null}
@@ -407,15 +447,20 @@ export function AdminUsersSection() {
                       <td className="px-3.5 py-2.5 text-muted">{formatDate(user.last_login_at)}</td>
                       <td className="px-3.5 py-2.5 text-muted">{user.active_sessions}</td>
                       <td className="px-3.5 py-2.5">
-                        {user.suspended ? (
-                          <Button size="sm" variant="secondary" onClick={() => openAction(user, 'reactivate')}>
-                            Reactivar
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button size="sm" variant="secondary" onClick={() => openAction(user, 'reset')}>
+                            Restablecer contraseña
                           </Button>
-                        ) : (
-                          <Button size="sm" variant="dangerGhost" onClick={() => openAction(user, 'suspend')}>
-                            Suspender
-                          </Button>
-                        )}
+                          {user.suspended ? (
+                            <Button size="sm" variant="secondary" onClick={() => openAction(user, 'reactivate')}>
+                              Reactivar
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="dangerGhost" onClick={() => openAction(user, 'suspend')}>
+                              Suspender
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -429,10 +474,22 @@ export function AdminUsersSection() {
       <Modal
         open={target !== null}
         onClose={() => (!busy ? setTarget(null) : undefined)}
-        title={action === 'suspend' ? 'Suspender cuenta' : 'Reactivar cuenta'}
+        title={
+          action === 'suspend'
+            ? 'Suspender cuenta'
+            : action === 'reactivate'
+              ? 'Reactivar cuenta'
+              : 'Restablecer contraseña'
+        }
         description={
           target
-            ? `${target.email}. ${action === 'suspend' ? 'Se cerrarán todas sus sesiones activas y no podrá iniciar sesión hasta reactivarla.' : 'La cuenta podrá volver a iniciar sesión.'}`
+            ? `${target.email}. ${
+                action === 'suspend'
+                  ? 'Se cerrarán todas sus sesiones activas y no podrá iniciar sesión hasta reactivarla.'
+                  : action === 'reactivate'
+                    ? 'La cuenta podrá volver a iniciar sesión.'
+                    : 'Se cerrarán sus sesiones, se generará un enlace de un solo uso y se le obligará a elegir una nueva contraseña. Nunca se muestra la contraseña actual.'
+              }`
             : undefined
         }
         size="sm"
@@ -447,7 +504,11 @@ export function AdminUsersSection() {
               loading={busy}
               onClick={() => void confirmAction()}
             >
-              {action === 'suspend' ? 'Confirmar suspensión' : 'Confirmar reactivación'}
+              {action === 'suspend'
+                ? 'Confirmar suspensión'
+                : action === 'reactivate'
+                  ? 'Confirmar reactivación'
+                  : 'Generar enlace de recuperación'}
             </Button>
           </>
         }
@@ -575,9 +636,19 @@ export function AdminInfrastructureSection() {
                           <td className="px-3 py-2 text-ink">{worker.name}</td>
                           <td className="px-3 py-2 text-muted">{worker.owner_email ?? '—'}</td>
                           <td className="px-3 py-2">
-                            <Badge tone={worker.status === 'online' ? 'success' : worker.enabled ? 'neutral' : 'warning'}>
-                              {worker.status}
-                            </Badge>
+                            <Badge
+                          tone={
+                            worker.connection_status === 'online'
+                              ? 'success'
+                              : worker.connection_status === 'stale'
+                                ? 'warning'
+                                : worker.enabled
+                                  ? 'neutral'
+                                  : 'warning'
+                          }
+                        >
+                          {worker.connection_status ?? worker.status}
+                        </Badge>
                           </td>
                           <td className="px-3 py-2 text-muted">{formatDate(worker.last_heartbeat_at)}</td>
                         </tr>

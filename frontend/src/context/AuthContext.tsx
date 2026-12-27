@@ -19,6 +19,7 @@ import {
   type SetupInput,
 } from '@/lib/api';
 import type { AuthUser, PasswordResetResponse, RegisterResponse } from '@/lib/types';
+import type { ChangePasswordInput } from '@/lib/api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -28,6 +29,7 @@ interface AuthContextValue {
   setupRequired: boolean;
   registrationEnabled: boolean;
   emailVerificationRequired: boolean;
+  forceCredentialChange: boolean;
   bootError: string | null;
   retry: () => void;
   setup: (input: SetupInput) => Promise<void>;
@@ -38,6 +40,7 @@ interface AuthContextValue {
   resetPassword: (token: string, newPassword: string) => Promise<void>;
   resendVerification: (email: string) => Promise<PasswordResetResponse>;
   logout: () => Promise<void>;
+  changePassword: (input: ChangePasswordInput) => Promise<void>;
   updateProfile: (name: string) => Promise<AuthUser>;
 }
 
@@ -57,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [setupRequired, setSetupRequired] = useState(false);
   const [registrationEnabled, setRegistrationEnabled] = useState(true);
   const [emailVerificationRequired, setEmailVerificationRequired] = useState(false);
+  const [forceCredentialChange, setForceCredentialChange] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const statusRef = useRef<AuthStatus>('loading');
 
@@ -64,17 +68,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     statusRef.current = status;
   }, [status]);
 
-  const applySession = useCallback((nextUser: AuthUser, csrf: string) => {
-    setCsrfToken(csrf);
-    setUser(nextUser);
-    setSetupRequired(false);
-    setBootError(null);
-    setStatus('authenticated');
-  }, []);
+  const applySession = useCallback(
+    (nextUser: AuthUser, csrf: string, forceChange = false) => {
+      setCsrfToken(csrf);
+      setUser(nextUser);
+      setSetupRequired(false);
+      setForceCredentialChange(forceChange);
+      setBootError(null);
+      setStatus('authenticated');
+    },
+    [],
+  );
 
   const clearSession = useCallback(() => {
     setCsrfToken(null);
     setUser(null);
+    setForceCredentialChange(false);
     setStatus('unauthenticated');
   }, []);
 
@@ -86,7 +95,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRegistrationEnabled(state.registration_enabled);
       setEmailVerificationRequired(state.email_verification_required);
       if (state.authenticated && state.user && state.csrf_token) {
-        applySession(state.user, state.csrf_token);
+        let forceChange = false;
+        try {
+          const me = await authApi.me();
+          forceChange = Boolean(me.force_credential_change);
+        } catch {
+          forceChange = false;
+        }
+        applySession(state.user, state.csrf_token, forceChange);
       } else {
         setCsrfToken(null);
         setUser(null);
@@ -144,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (input: LoginInput) => {
       const response = await authApi.login(input);
-      applySession(response.user, response.csrf_token);
+      applySession(response.user, response.csrf_token, Boolean(response.force_credential_change));
     },
     [applySession],
   );
@@ -181,6 +197,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSetupRequired(false);
   }, [clearSession]);
 
+  const changePassword = useCallback(async (input: ChangePasswordInput) => {
+    await authApi.changePassword(input);
+    setForceCredentialChange(false);
+  }, []);
+
   const updateProfile = useCallback(async (name: string) => {
     const updated = await authApi.updateProfile(name);
     setUser(updated);
@@ -194,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setupRequired,
       registrationEnabled,
       emailVerificationRequired,
+      forceCredentialChange,
       bootError,
       retry: () => void loadState(),
       setup,
@@ -204,6 +226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword,
       resendVerification,
       logout,
+      changePassword,
       updateProfile,
     }),
     [
@@ -212,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setupRequired,
       registrationEnabled,
       emailVerificationRequired,
+      forceCredentialChange,
       bootError,
       loadState,
       setup,
@@ -222,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetPassword,
       resendVerification,
       logout,
+      changePassword,
       updateProfile,
     ],
   );

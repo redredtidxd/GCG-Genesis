@@ -21,6 +21,15 @@ class AuthContext:
     session: UserSession
 
 
+# Endpoints a signed-in account may use while a password change is required.
+_PASSWORD_CHANGE_ALLOWED_PATHS = {
+    "/auth/state",
+    "/auth/me",
+    "/auth/change-password",
+    "/auth/logout",
+}
+
+
 def get_current_auth(request: Request, db: DbSession) -> AuthContext:
     settings = get_settings()
     raw_token = request.cookies.get(settings.session_cookie_name)
@@ -28,6 +37,16 @@ def get_current_auth(request: Request, db: DbSession) -> AuthContext:
     if resolved is None:
         raise AppError(status_code=401, code="not_authenticated", message="Sign in to continue.")
     user, session = resolved
+    if user.must_change_password:
+        path = request.url.path
+        prefix = settings.api_prefix.rstrip("/")
+        relative = path[len(prefix) :] if path.startswith(prefix) else path
+        if relative not in _PASSWORD_CHANGE_ALLOWED_PATHS:
+            raise AppError(
+                status_code=403,
+                code="password_change_required",
+                message="Choose a new password before using Genesis.",
+            )
     return AuthContext(user=user, session=session)
 
 

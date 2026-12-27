@@ -18,6 +18,7 @@ from app.core.exception_handlers import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import BodyLimitMiddleware, RequestTooLarge, SecurityHeadersMiddleware
 from app.core.migrations import run_migrations
+from app.core.rate_limit import consume as consume_rate_limit
 
 logger = logging.getLogger("genesis.http")
 
@@ -32,7 +33,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        configure_logging(settings.log_level)
+        configure_logging(
+            settings.log_level,
+            log_dir=settings.log_dir,
+            process_name="api",
+            max_bytes=settings.log_max_bytes,
+            backup_count=settings.log_backup_count,
+        )
         if settings.auto_migrate:
             run_migrations(settings)
         logger.info(
@@ -82,6 +89,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         started = time.perf_counter()
 
         unsafe = method in {"POST", "PUT", "PATCH", "DELETE"}
+        if (
+            settings.environment != "test"
+            and path.startswith(settings.api_prefix)
+            and not path.startswith(f"{settings.api_prefix}/health")
+        ):
+            client_host = request.client.host if request.client else "unknown"
+            is_upload = bool(upload_re.match(path)) or (
+                request.headers.get("content-length", "").isdigit()
+                and int(request.headers.get("content-length", "0")) > settings.max_request_bytes
+            )
+            limit = (
+                settings.upload_rate_limit_per_minute
+                if is_upload
+                else settings.api_rate_limit_per_minute
+            )
+            bucket = "upload" if is_upload else "api"
+            allowed, retry_after = consume_rate_limit(f"{bucket}:{client_host}", limit, 60)
+            if not allowed:
+                response = JSONResponse(
+                    status_code=429,
+                    content=error_body("rate_limited", "Too many requests. Try again later."),
+                    headers={"Retry-After": str(retry_after), "X-Request-ID": request_id},
+                )
+                logger.warning(
+                    "request_rate_limited",
+                    extra={
+                        "request_id": request_id,
+                        "http_method": method,
+                        "http_path": path,
+                        "http_status": 429,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                )
+                return response
         origin = request.headers.get("origin")
         if unsafe and origin and origin.rstrip("/") not in settings.allowed_origins_list:
             response = JSONResponse(
@@ -154,6 +195,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_age=600,
     )
 
+    upload_re = re.compile(upload_path_pattern(settings.api_prefix))
     app.include_router(api_router, prefix=settings.api_prefix)
 
     # Single-origin deployment without a domain or reverse proxy: the API also serves the

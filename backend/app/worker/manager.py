@@ -27,9 +27,9 @@ from app.services import audit_service
 from app.services.compute_service import SlidingWindowLimiter
 from app.worker.events import WorkerEventManager
 
-worker_auth_limiter = SlidingWindowLimiter()
-worker_enroll_limiter = SlidingWindowLimiter()
-worker_heartbeat_limiter = SlidingWindowLimiter()
+worker_auth_limiter = SlidingWindowLimiter("worker_auth")
+worker_enroll_limiter = SlidingWindowLimiter("worker_enroll")
+worker_heartbeat_limiter = SlidingWindowLimiter("worker_heartbeat")
 
 
 def _hash_secret(value: str) -> str:

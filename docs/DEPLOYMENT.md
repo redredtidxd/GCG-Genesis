@@ -166,7 +166,17 @@ sudo -u genesis GENESIS_ENV_FILE=/etc/genesis/genesis.env \
 sudo systemctl start genesis-api genesis-worker
 ```
 
-Backups are not encrypted. Store them on encrypted storage and test a restore.
+When `GENESIS_BACKUP_ENCRYPTION_KEY` is set the backup is a single AES-256-GCM archive
+(`genesis-backup-<ts>.tar.gz.enc`) with a `.sha256` file; keep the key offline (restore needs it).
+Without the key the legacy unencrypted folder is kept and Production Readiness warns. Rotation
+keeps the newest `GENESIS_BACKUP_RETENTION_COUNT` (default 14) backups and never deletes existing
+backups before the new one is verified. Automate with `deploy/systemd/genesis-backup.timer`
+(daily 03:15, persistent). Optional off-site copy: `GENESIS_BACKUP_OFFSITE_COMMAND` receives the
+backup path as its last argument. Restore accepts either a folder or an encrypted archive.
+Other hardening variables: `GENESIS_REDIS_URL` (shared rate limits), `GENESIS_LOG_DIR`
+(rotating JSON logs read by the admin console without journald access), `GENESIS_WORKER_API_URL`
+and `GENESIS_WORKER_TOKEN` (local worker over HTTPS; the unit stays stopped when no token is set).
+Account and Owner recovery: see [RECOVERY.md](RECOVERY.md).
 
 ## 7. Update and resume a partial install
 

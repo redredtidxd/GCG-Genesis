@@ -50,6 +50,7 @@ export interface AuthUser {
 export interface AuthResponse {
   user: AuthUser;
   csrf_token: string;
+  force_credential_change?: boolean;
 }
 
 export interface AuthStateResponse {

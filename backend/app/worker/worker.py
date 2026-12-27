@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 import threading
 import time
 import urllib.error
@@ -26,6 +27,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.config import get_settings
+from app.core.logging import configure_logging
 from app.worker.capabilities import WorkerCapabilities
 from app.worker.executor import WorkerExecutor, _factory_for_bind
 from app.worker.heartbeat import WorkerHeartbeat
@@ -101,13 +103,36 @@ def _heartbeat_payload(session_factory, worker_id: str) -> dict[str, Any]:
     return payload
 
 
+def _validate_api_url(api_url: str) -> None:
+    """Refuse plain HTTP to a public host so workers use the HTTPS domain."""
+
+    settings = get_settings()
+    lowered = api_url.lower()
+    if lowered.startswith("https://"):
+        return
+    if lowered.startswith("http://127.0.0.1") or lowered.startswith("http://localhost"):
+        return
+    if settings.allow_insecure_http:
+        return
+    print(
+        "ERROR: the worker API URL must use https:// (for example https://genesis-gcg.duckdns.org). "
+        "Plain HTTP to an IP address is rejected by TrustedHost and exposes the worker token.",
+        file=sys.stderr,
+    )
+    raise SystemExit(78)
+
+
 def main() -> None:
+    settings = get_settings()
     parser = argparse.ArgumentParser(
         description="GCG Genesis M6 worker daemon (enroll, heartbeat, execute assigned jobs)."
     )
-    parser.add_argument("--api-url", default="http://127.0.0.1:8000")
-    parser.add_argument("--enrollment-token", default=None)
-    parser.add_argument("--worker-token", default=None)
+    parser.add_argument(
+        "--api-url",
+        default=settings.worker_api_url or settings.public_app_url or "http://127.0.0.1:8000",
+    )
+    parser.add_argument("--enrollment-token", default=settings.worker_enrollment_token or None)
+    parser.add_argument("--worker-token", default=settings.worker_token or None)
     parser.add_argument("--worker-id", default=None)
     parser.add_argument("--once", action="store_true", help="Process at most one job and exit.")
     parser.add_argument("--poll-seconds", type=float, default=None)
@@ -128,16 +153,26 @@ def main() -> None:
         help="Do not run the scheduler pass; claim only already assigned jobs.",
     )
     args = parser.parse_args()
-    logging.basicConfig(
-        level=getattr(logging, get_settings().log_level.upper(), logging.INFO),
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    configure_logging(
+        settings.log_level,
+        log_dir=settings.log_dir,
+        process_name="worker",
+        max_bytes=settings.log_max_bytes,
+        backup_count=settings.log_backup_count,
     )
     api_url = args.api_url.rstrip("/")
+    _validate_api_url(api_url)
     worker_token = args.worker_token
     worker_id = args.worker_id
     if not worker_token:
         if not args.enrollment_token:
-            parser.error("Provide --enrollment-token or --worker-token.")
+            print(
+                "ERROR: no worker credential configured. Set GENESIS_WORKER_TOKEN (existing worker) "
+                "or GENESIS_WORKER_ENROLLMENT_TOKEN (one-time pairing) in /etc/genesis/genesis.env, "
+                "or pass --worker-token/--enrollment-token. The worker is not started.",
+                file=sys.stderr,
+            )
+            raise SystemExit(78)
         enrolled = enroll_worker(api_url, args.enrollment_token)
         worker_token = str(enrolled["worker_token"])
         worker_id = str(enrolled["worker_id"])
@@ -153,7 +188,7 @@ def main() -> None:
         api_url,
         worker_token,
         interval_seconds=args.heartbeat_seconds
-        or get_settings().worker_heartbeat_seconds,
+        or settings.worker_heartbeat_seconds,
     )
     stop_heartbeat = threading.Event()
 

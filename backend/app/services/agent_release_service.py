@@ -109,6 +109,44 @@ def latest_release(include_assets: bool = True) -> dict[str, Any]:
     return response
 
 
+def agent_distribution_state(settings=None) -> tuple[str, str]:
+    """Verify agent packages against the release manifest and SHA-256 hashes.
+
+    Returns a status compatible with the readiness/admin panels. An empty or
+    unrelated directory is never reported as configured.
+    """
+
+    settings = settings or get_settings()
+    try:
+        manifest = latest_release(include_assets=True)
+    except AppError as exc:
+        return "not_configured", exc.message
+    assets = [item for item in manifest.get("assets") or [] if isinstance(item, dict)]
+    if not assets:
+        return "not_configured", "The agent release manifest lists no artifacts."
+    available = [item for item in assets if item.get("available") and item.get("sha256")]
+    dist = _dist_dir()
+    if len(available) == len(assets):
+        return (
+            "ok",
+            f"All {len(assets)} agent release artifact(s) are present in {dist} with SHA-256 checksums "
+            f"(release {manifest.get('tag')}).",
+        )
+    missing = [str(item.get("filename")) for item in assets if item not in available]
+    if available:
+        return (
+            "warning",
+            f"{len(available)} of {len(assets)} agent artifacts are present in {dist}; missing: "
+            + ", ".join(missing)
+            + ". Run deploy/scripts/publish-agent-dist.sh to publish the full release.",
+        )
+    return (
+        "not_configured",
+        f"No verified agent artifacts were found in {dist}. Set GENESIS_AGENT_DIST_DIR or run "
+        "deploy/scripts/publish-agent-dist.sh on the server.",
+    )
+
+
 def resolve_asset_file(key: str) -> tuple[Path, str]:
     manifest = load_release()
     version = str(manifest.get("version") or "0.0.0")

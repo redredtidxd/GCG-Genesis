@@ -372,6 +372,7 @@ export interface ListPipelineSequencesParams {
 
 export const authApi = {
   state: () => request<AuthStateResponse>('/auth/state'),
+  me: () => request<AuthResponse>('/auth/me'),
   setup: (input: SetupInput) =>
     request<AuthResponse>('/auth/setup', { method: 'POST', body: JSON.stringify(input) }),
   register: (input: SetupInput) =>

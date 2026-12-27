@@ -54,7 +54,23 @@ class Settings(BaseSettings):
     # Fernet key protecting the admin TOTP secret at rest. Empty = sibling of artifact_root.
     admin_key_file: str = ""
     backup_dir: str = ""
+    # Backup encryption passphrase. Empty keeps the legacy unencrypted format.
+    backup_encryption_key: str = ""
+    backup_retention_count: int = Field(default=14, ge=1, le=365)
+    # Optional command that receives the finished backup path as its last argument
+    # (for example rclone copy to an external provider). Failures are logged.
+    backup_offsite_command: str = ""
     readiness_live_checks: bool = True
+
+    # Shared rate limiting. Empty keeps the in-process limiter (single API process).
+    redis_url: str = ""
+    api_rate_limit_per_minute: int = Field(default=600, ge=1, le=100_000)
+    upload_rate_limit_per_minute: int = Field(default=30, ge=1, le=10_000)
+
+    # Application log files with rotation (read by the admin console without journald access).
+    log_dir: str = ""
+    log_max_bytes: int = Field(default=10_000_000, ge=100_000)
+    log_backup_count: int = Field(default=5, ge=1, le=50)
     # Explicit opt-in for HTTP/IP deployments without a domain or TLS certificate.
     # Never enable this on an untrusted network: session cookies travel in clear text.
     allow_insecure_http: bool = False
@@ -122,6 +138,10 @@ class Settings(BaseSettings):
     worker_monitor_interval_seconds: int = Field(default=10, ge=1, le=3600)
     worker_poll_seconds: float = Field(default=2.0, gt=0, le=60.0)
     worker_rate_limit_per_minute: int = Field(default=180, ge=1, le=10_000)
+    # Optional standalone worker settings (read by app.worker.worker when flags are omitted).
+    worker_api_url: str = ""
+    worker_token: str = ""
+    worker_enrollment_token: str = ""
     worker_enroll_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
     evaluation_inline_execution: bool = True
 

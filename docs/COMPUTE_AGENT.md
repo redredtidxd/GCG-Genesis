@@ -1,4 +1,23 @@
-# Genesis Compute Agent (M5.1)
+# Genesis Compute Agent
+
+## Publishing verified packages on the server
+
+Run once after installing or updating:
+
+```bash
+sudo bash /opt/genesis/deploy/scripts/publish-agent-dist.sh
+```
+
+The script reads `agent/release.json`, copies the artifacts present in `agent/dist` (and
+downloads the official Linux CI artifacts from the `agent-vX.Y.Z` GitHub release when they are
+missing locally) into `GENESIS_AGENT_DIST_DIR` (default `/var/lib/genesis/agent-dist`), computes
+SHA-256 for every file and writes `SHA256SUMS`. Production Readiness `agents` turns `ok` only
+when every manifest artifact exists with its hash; partial packages are a warning. The download
+page shows size and SHA-256 for each package; verify with `sha256sum <file>` after download.
+
+Remote workers/agents must use `https://genesis-gcg.duckdns.org` (the public HTTPS domain),
+never the raw IP over HTTP: TrustedHost rejects unknown hosts and the worker token must not
+travel in clear text. (M5.1)
 
 ## Overview
 

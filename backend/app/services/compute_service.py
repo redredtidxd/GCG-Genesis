@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import RedisError, backend as rate_limit_backend
 from app.core.utils import new_id, utcnow
 from app.engine.config import TrainingConfig, compatibility_errors
 from app.engine.registry import ArchitectureError, default_registry
@@ -68,12 +69,19 @@ MAX_RUNNING_JOBS_PER_ENVIRONMENT = 200
 
 
 class SlidingWindowLimiter:
-    """In-process sliding-window limiter for unauthenticated or sensitive endpoints."""
+    """Rate limiter shared through Redis when configured, memory otherwise."""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str = "sliding") -> None:
+        self.name = name
         self._events: dict[str, deque[float]] = {}
 
     def clear(self) -> None:
+        store = rate_limit_backend()
+        if store is not None:
+            try:
+                store.delete_prefix(f"{self.name}:")
+            except RedisError:
+                pass
         self._events.clear()
 
     def check(
@@ -84,6 +92,18 @@ class SlidingWindowLimiter:
         window_seconds: float,
         now: float | None = None,
     ) -> tuple[bool, int]:
+        if now is None:
+            store = rate_limit_backend()
+            if store is not None:
+                try:
+                    count, ttl = store.increment(
+                        f"{self.name}:{key}", max(1, int(window_seconds))
+                    )
+                    if count > limit:
+                        return False, max(1, ttl)
+                    return True, 0
+                except RedisError:
+                    pass
         current = time.monotonic() if now is None else now
         events = self._events.setdefault(key, deque())
         while events and current - events[0] >= window_seconds:
@@ -120,7 +140,7 @@ class HeartbeatThrottle:
         return True, 0
 
 
-pairing_limiter = SlidingWindowLimiter()
+pairing_limiter = SlidingWindowLimiter("pairing")
 heartbeat_throttle = HeartbeatThrottle()
 
 

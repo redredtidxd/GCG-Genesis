@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { LogoMark } from '@/components/ui/Logo';
 import { useAuth } from '@/context/AuthContext';
 import { AuthPage } from '@/features/auth/AuthPage';
+import { ForcedCredentialChange } from '@/features/auth/ForcedCredentialChange';
 import { AdminApp } from '@/features/admin/AdminApp';
 import { CheckpointsPage } from '@/pages/CheckpointsPage';
 import { ComputePage } from '@/pages/ComputePage';
@@ -77,7 +78,7 @@ function BootErrorScreen({ message, onRetry }: { message: string; onRetry: () =>
 }
 
 function UserApp() {
-  const { status, bootError, retry } = useAuth();
+  const { status, bootError, retry, forceCredentialChange } = useAuth();
 
   if (status === 'loading' && !bootError) {
     return <BootScreen />;
@@ -87,6 +88,9 @@ function UserApp() {
   }
   if (status === 'unauthenticated') {
     return <AuthPage />;
+  }
+  if (forceCredentialChange) {
+    return <ForcedCredentialChange />;
   }
 
   return (

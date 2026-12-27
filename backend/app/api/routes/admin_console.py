@@ -30,6 +30,8 @@ from app.schemas.admin_console import (
     IntegrityCheckResponse,
     ReadinessResponse,
     TestEmailRequest,
+    UserPasswordResetRequest,
+    UserPasswordResetResponse,
     UserSuspendRequest,
 )
 from app.services import admin_console_service as service
@@ -231,6 +233,28 @@ def admin_reactivate_user(
         user_id,
         payload,
         suspend=False,
+        ip_address=_client_ip(request),
+        user_agent=_client_agent(request),
+    )
+
+
+@router.post(
+    "/users/{user_id}/password-reset",
+    response_model=UserPasswordResetResponse,
+    summary="Start a secure password reset for any account, including the owner",
+)
+def admin_reset_user_password(
+    user_id: str,
+    payload: UserPasswordResetRequest,
+    auth: AdminCsrf,
+    request: Request,
+    db: DbSession,
+) -> UserPasswordResetResponse:
+    return service.start_user_password_reset(
+        db,
+        get_settings(),
+        user_id,
+        payload,
         ip_address=_client_ip(request),
         user_agent=_client_agent(request),
     )

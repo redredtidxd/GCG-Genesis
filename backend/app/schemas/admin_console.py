@@ -121,6 +121,8 @@ class InfrastructureWorker(BaseModel):
     status: str
     enabled: bool
     last_heartbeat_at: UtcDatetime | None = None
+    heartbeat_fresh: bool = False
+    connection_status: str | None = None
     cpu_count: int | None = None
     ram_total_mb: int | None = None
     gpu_info: Any | None = None
@@ -302,3 +304,23 @@ class ReadinessResponse(BaseModel):
 class TestEmailRequest(BaseModel):
     to: str = Field(min_length=3, max_length=320)
     confirm: bool = False
+
+
+class UserPasswordResetRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
+    confirm: bool = False
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        return value.strip()
+
+
+class UserPasswordResetResponse(BaseModel):
+    user_id: str
+    email: str
+    message: str
+    reset_link: str | None = None
+    email_sent: bool = False
+    expires_at: UtcDatetime
+    must_change_password: bool = True

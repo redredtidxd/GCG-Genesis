@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.9.1 — audit, recovery and production hardening (2026-12-27)
+
+- **Owner and account recovery:** `python -m app.admin_cli reset-owner|reset-user`, single-use admin-console reset links, forced password change on next sign-in (migration `0016_recovery_hardening`), session and token revocation, password-changed notification email and audit events. No universal password. See `docs/RECOVERY.md`.
+- **Rate limiting:** shared Redis backend (stdlib client, in-memory fallback) for login, registration, recovery, admin login, workers, API requests and uploads; readiness reports `ok` only when Redis answers.
+- **Backups:** AES-256-GCM encrypted archives + SHA-256 checksum, retention (`GENESIS_BACKUP_RETENTION_COUNT`), off-site command hook, daily `genesis-backup.timer`, encrypted restore support. Existing backups are kept until rotation.
+- **Logs:** rotating JSON application logs (`GENESIS_LOG_DIR`) with secret/token redaction; admin log viewer works without journald permissions.
+- **Workers:** env-based `GENESIS_WORKER_API_URL` / `GENESIS_WORKER_TOKEN`, HTTPS enforced for public hosts, unit stops restarting without credentials, online status requires fresh heartbeat.
+- **Production Readiness:** SMTP is ok only after a successful test email; Google OAuth requires a real connection; workers use fresh heartbeats; agents validate `agent/release.json` artifacts and SHA-256; backups report encryption; rate limiting reports Redis. Update check ignores `agent-v*` tags.
+- **Compute Agent distribution:** `deploy/scripts/publish-agent-dist.sh` publishes manifest artifacts + `SHA256SUMS` and fetches official CI packages when absent.
+- **Installer / env example:** Redis, log dir, worker URL/token, backup key/retention, agent dist dir and backup timer; local worker stays stopped when no token is set.
+
 ## v0.9.1 — HTTPS, owner admin console and Production Readiness (2026-12-27)
 
 - **Version:** maintenance bump `0.9.0` → `0.9.1` (pre-1.0.0 line kept; no 1.0.0).

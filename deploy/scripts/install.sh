@@ -78,7 +78,7 @@ echo "[1/9] Instalando paquetes del sistema (Python 3.11, Git, PostgreSQL, Node 
 apt-get update
 apt-get install -y --no-install-recommends \
   git curl ca-certificates build-essential \
-  rsync openssl postgresql postgresql-contrib postgresql-client
+  rsync openssl postgresql postgresql-contrib postgresql-client redis-server
 
 # Python >= 3.11 explícito (gcg-genesis-backend exige requires-python >=3.11).
 # Ubuntu 22.04 trae Python 3.10 por defecto: se instala 3.11 aparte y se usa
@@ -143,11 +143,13 @@ if ! getent group "${SERVICE_USER}" >/dev/null 2>&1; then
 fi
 id -u "${SERVICE_USER}" >/dev/null 2>&1 || \
   useradd --system --gid "${SERVICE_USER}" --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin "${SERVICE_USER}"
-install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" "${DATA_DIR}" "${DATA_DIR}/artifacts"
-install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" /var/log/genesis
+install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" "${DATA_DIR}" "${DATA_DIR}/artifacts" "${DATA_DIR}/agent-dist"
+install -d -o "${SERVICE_USER}" -g "${SERVICE_USER}" /var/log/genesis /var/backups/genesis
+chmod 0700 /var/backups/genesis
 install -d -m 750 -o root -g "${SERVICE_USER}" "${ENV_DIR}"
 
 systemctl enable --now postgresql
+systemctl enable --now redis-server
 
 EXISTING_DB_URL=""
 if [[ -f "${ENV_FILE}" ]]; then
@@ -198,6 +200,7 @@ ALLOWED_HOSTS="$(printf '%s\n' "${PUBLIC_HOST}" "${URL_HOST}" "127.0.0.1" "local
 ALLOWED_ORIGINS="$(printf '%s\n' "${PUBLIC_URL}" "http://127.0.0.1:${PORT}" "http://localhost:${PORT}" | awk '!seen[$0]++' | paste -sd, -)"
 
 INTEGRATION_KEY="$("${PYTHON_BIN}" -c 'import secrets; print(secrets.token_urlsafe(48))')"
+BACKUP_KEY="$("${PYTHON_BIN}" -c 'import secrets; print(secrets.token_urlsafe(48))')"
 
 if [[ ! -f "${ENV_FILE}" ]]; then
   echo "[4/9] Creando ${ENV_FILE} (PostgreSQL, HTTP por IP, sin dominio)"
@@ -215,6 +218,18 @@ GENESIS_DATABASE_URL=postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:$
 GENESIS_AUTO_MIGRATE=false
 GENESIS_ARTIFACT_ROOT=${DATA_DIR}/artifacts
 GENESIS_BACKUP_DIR=/var/backups/genesis
+# Cifrado AES-256-GCM de backups. Copia esta clave offline: se necesita para restaurar.
+GENESIS_BACKUP_ENCRYPTION_KEY=${BACKUP_KEY}
+GENESIS_BACKUP_RETENTION_COUNT=14
+# Logs JSON rotados por la aplicación (sin permisos de journald).
+GENESIS_LOG_DIR=/var/log/genesis
+# Redis para límites de peticiones compartidos entre procesos.
+GENESIS_REDIS_URL=redis://127.0.0.1:6379/0
+# Worker local: define GENESIS_WORKER_TOKEN tras crear el worker en la web.
+GENESIS_WORKER_API_URL=${PUBLIC_URL}
+GENESIS_WORKER_TOKEN=
+# Paquetes verificados del Compute Agent.
+GENESIS_AGENT_DIST_DIR=${DATA_DIR}/agent-dist
 # Clave Fernet (0600) que cifra el secreto TOTP de la consola admin.
 GENESIS_ADMIN_KEY_FILE=${DATA_DIR}/admin.key
 GENESIS_FRONTEND_DIR=${APP_DIR}/frontend/dist
@@ -251,6 +266,28 @@ else
   fi
   if ! grep -q '^GENESIS_BACKUP_DIR=' "${ENV_FILE}"; then
     printf 'GENESIS_BACKUP_DIR=/var/backups/genesis\n' >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_BACKUP_ENCRYPTION_KEY=' "${ENV_FILE}"; then
+    printf 'GENESIS_BACKUP_ENCRYPTION_KEY=%s\n' "${BACKUP_KEY}" >> "${ENV_FILE}"
+    echo "Añadida GENESIS_BACKUP_ENCRYPTION_KEY a ${ENV_FILE}. Copia la clave offline."
+  fi
+  if ! grep -q '^GENESIS_BACKUP_RETENTION_COUNT=' "${ENV_FILE}"; then
+    printf 'GENESIS_BACKUP_RETENTION_COUNT=14\n' >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_LOG_DIR=' "${ENV_FILE}"; then
+    printf 'GENESIS_LOG_DIR=/var/log/genesis\n' >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_REDIS_URL=' "${ENV_FILE}"; then
+    printf 'GENESIS_REDIS_URL=redis://127.0.0.1:6379/0\n' >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_WORKER_API_URL=' "${ENV_FILE}"; then
+    printf 'GENESIS_WORKER_API_URL=%s\n' "${PUBLIC_URL}" >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_WORKER_TOKEN=' "${ENV_FILE}"; then
+    printf 'GENESIS_WORKER_TOKEN=\n' >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_AGENT_DIST_DIR=' "${ENV_FILE}"; then
+    printf 'GENESIS_AGENT_DIST_DIR=%s/agent-dist\n' "${DATA_DIR}" >> "${ENV_FILE}"
   fi
 fi
 
@@ -322,10 +359,27 @@ if ! grep -Fq "${VENV_PY}" "${API_UNIT}" || ! grep -Fq "${VENV_PY}" "${WORKER_UN
   echo "ERROR: las unidades systemd no usan el entorno virtual ${VENV_PY}." >&2
   exit 1
 fi
+install -m 644 "${APP_DIR}/deploy/systemd/genesis-backup.service" /etc/systemd/system/genesis-backup.service
+install -m 644 "${APP_DIR}/deploy/systemd/genesis-backup.timer" /etc/systemd/system/genesis-backup.timer
+sed -i "s|/opt/genesis|${APP_DIR}|g" /etc/systemd/system/genesis-backup.service
 echo "Systemd usa el entorno virtual: ${VENV_PY}"
+# Publica los paquetes de agente verificados (SHA-256) si existen en el repo.
+if [[ -d "${APP_DIR}/agent/dist" ]]; then
+  bash "${APP_DIR}/deploy/scripts/publish-agent-dist.sh" || echo "Aviso: no se pudieron publicar todos los paquetes de agente."
+fi
 systemctl daemon-reload
-systemctl enable genesis-api genesis-worker >/dev/null
-systemctl restart genesis-api genesis-worker
+systemctl enable --now genesis-backup.timer >/dev/null
+systemctl enable genesis-api >/dev/null
+systemctl restart genesis-api
+# El worker local solo se inicia si tiene credencial; si no, queda detenido y no en bucle.
+if grep -Eq '^GENESIS_WORKER_(TOKEN|ENROLLMENT_TOKEN)=.+' "${ENV_FILE}"; then
+  systemctl enable genesis-worker >/dev/null
+  systemctl restart genesis-worker
+  WORKER_CONFIGURED=1
+else
+  systemctl disable --now genesis-worker >/dev/null 2>&1 || true
+  WORKER_CONFIGURED=0
+fi
 
 echo "[9/9] Verificando salud HTTP, PostgreSQL y servicios"
 HEALTH_OK=0
@@ -356,20 +410,32 @@ print("Salud OK: Genesis %s" % data.get("version", "?"))
 fi
 rm -f /tmp/genesis-health.json
 
-WORKER_OK=0
-for _ in $(seq 1 15); do
-  if systemctl is-active --quiet genesis-worker; then
-    WORKER_OK=1
-    break
-  fi
-  sleep 1
-done
-if [[ "${WORKER_OK}" -ne 1 ]] || ! systemctl is-active --quiet genesis-api; then
-  echo "ERROR: los servicios genesis-api/genesis-worker no están activos." >&2
-  systemctl --no-pager --full status genesis-api genesis-worker >&2 || true
+if ! systemctl is-active --quiet genesis-api; then
+  echo "ERROR: el servicio genesis-api no está activo." >&2
+  systemctl --no-pager --full status genesis-api >&2 || true
   journalctl -u genesis-api -n 60 --no-pager >&2 || true
-  journalctl -u genesis-worker -n 60 --no-pager >&2 || true
   exit 1
+fi
+if [[ "${WORKER_CONFIGURED}" -eq 1 ]]; then
+  WORKER_OK=0
+  for _ in $(seq 1 15); do
+    if systemctl is-active --quiet genesis-worker; then
+      WORKER_OK=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "${WORKER_OK}" -ne 1 ]]; then
+    echo "ERROR: genesis-worker está configurado pero no arrancó." >&2
+    journalctl -u genesis-worker -n 60 --no-pager >&2 || true
+    exit 1
+  fi
+else
+  echo "Aviso: genesis-worker queda detenido porque GENESIS_WORKER_TOKEN está vacío."
+  echo "Crea un worker en la web (Workers > Añadir worker) y pega el token en ${ENV_FILE}."
+fi
+if ! systemctl is-active --quiet genesis-backup.timer; then
+  echo "Aviso: genesis-backup.timer no está activo." >&2
 fi
 
 cat <<EOF
@@ -382,7 +448,7 @@ Genesis v0.9.1 instalado y en marcha.
   Entorno virtual:  ${VENV_PY}
   Entorno/secretos: ${ENV_FILE} (root:${SERVICE_USER}, 640)
   Base de datos:    PostgreSQL (${DB_NAME}, usuario ${DB_USER})
-  Servicios:        genesis-api, genesis-worker
+  Servicios:        genesis-api, genesis-worker (si hay token), genesis-backup.timer, redis-server
 
 Abre la URL en el navegador y crea la cuenta propietaria en el primer acceso.
 En panelcosasservidor v1: pestaña Genesis -> deja la URL vacía para usar esta IP

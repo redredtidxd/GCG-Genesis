@@ -58,7 +58,8 @@ class AdminSecurityEvent(Base):
             "kind IN ('admin.initialized', 'admin.password_reset', 'admin.login', "
             "'admin.login_failed', 'admin.locked', 'admin.logout', 'admin.session_revoked', "
             "'admin.session_revoked_others', 'admin.user_suspended', 'admin.user_reactivated', "
-            "'admin.integrity_check', 'admin.test_email', 'admin.settings')",
+            "'admin.integrity_check', 'admin.test_email', 'admin.settings', "
+            "'admin.user_password_reset', 'admin.password_reset_link')",
             name="ck_admin_security_events_kind_valid",
         ),
         Index("ix_admin_security_events_created", "created_at"),

@@ -74,10 +74,15 @@ from app.schemas.admin_console import (
     TestEmailRequest,
     TrainingCounts,
     TrainingRow,
+    UserPasswordResetRequest,
+    UserPasswordResetResponse,
     UserSuspendRequest,
     WorkerCounts,
 )
-from app.services import email_service
+from app.core.logging import redact_text
+from app.core.rate_limit import redis_status
+from app.services import auth_service, email_service
+from app.services.agent_release_service import agent_distribution_state
 from app.services.auth_service import LoginThrottle
 from app.services.readiness_service import (
     BACKUP_DEFAULT_DIR,
@@ -96,7 +101,7 @@ logger = logging.getLogger("genesis.admin")
 STARTED_AT = utcnow()
 STARTED_MONOTONIC = time.monotonic()
 
-admin_ip_throttle = LoginThrottle(max_failures=10, window_seconds=900)
+admin_ip_throttle = LoginThrottle("admin_login", max_failures=10, window_seconds=900)
 
 
 def clear_admin_throttles() -> None:
@@ -587,8 +592,19 @@ def _user_counts(db: Session) -> AdminCounts:
 
 
 def _worker_counts(db: Session) -> WorkerCounts:
+    now = utcnow()
     total = int(db.scalar(select(func.count(Worker.id))) or 0)
-    online = int(db.scalar(select(func.count(Worker.id)).where(Worker.status == "online")) or 0)
+    # A worker is online only when its status is online AND its heartbeat is fresh.
+    online = int(
+        db.scalar(
+            select(func.count(Worker.id)).where(
+                Worker.status == "online",
+                Worker.heartbeat_expires_at.is_not(None),
+                Worker.heartbeat_expires_at > now,
+            )
+        )
+        or 0
+    )
     return WorkerCounts(total=total, online=online)
 
 
@@ -753,27 +769,115 @@ def set_user_suspended(
     return _console_user(user, active)
 
 
+def start_user_password_reset(
+    db: Session,
+    settings: Settings,
+    user_id: str,
+    payload: UserPasswordResetRequest,
+    *,
+    ip_address: str | None,
+    user_agent: str | None,
+) -> UserPasswordResetResponse:
+    """Start a secure password reset for any workspace account (including owner).
+
+    Revokes active sessions, creates a single-use expiring token and forces a
+    password change. When SMTP works the link is emailed and never returned; when
+    email is unavailable the link is shown once to the authenticated admin so it
+    can be delivered by another trusted channel. Existing passwords are never read.
+    """
+
+    if not payload.confirm:
+        raise AppError(
+            status_code=400,
+            code="confirmation_required",
+            message="Confirm this password reset before continuing.",
+            fields=[field_error("confirm", "Confirm that you want to reset this password.")],
+        )
+    user = db.get(User, user_id)
+    if user is None:
+        raise AppError(status_code=404, code="user_not_found", message="User not found.")
+    ip_address, user_agent = _client_meta(ip_address, user_agent)
+    token, expires_at = auth_service.create_admin_password_reset_token(db, user)
+    link = email_service.account_reset_url(settings, token)
+    email_sent = False
+    email_error: str | None = None
+    if email_service.delivery_configured(settings):
+        try:
+            email_service.send_password_reset_email(settings, to=user.email, token=token)
+            email_sent = True
+        except AppError as exc:
+            email_error = exc.message
+    _event(
+        db,
+        kind="admin.user_password_reset",
+        summary=(
+            f"Admin started a password reset for {user.email}; sessions revoked and change forced."
+            + (" Reset email sent." if email_sent else f" Email not sent: {email_error}")
+            if email_error
+            else f"Admin started a password reset for {user.email}; sessions revoked and change forced."
+            + (" Reset email sent." if email_sent else " No email provider configured.")
+        ),
+        ip_address=ip_address,
+        user_agent=user_agent,
+        details={
+            "user_id": user.id,
+            "reason": payload.reason[:300],
+            "email_sent": email_sent,
+            "link_returned": not email_sent,
+        },
+    )
+    db.commit()
+    message = (
+        f"Reset email sent to {user.email}. The link works once and expires automatically."
+        if email_sent
+        else (
+            f"A one-time reset link was generated for {user.email}. "
+            "Copy it now: it is shown only once and is not stored in plain text."
+            + (f" Email delivery failed: {email_error}" if email_error else "")
+        )
+    )
+    return UserPasswordResetResponse(
+        user_id=user.id,
+        email=user.email,
+        message=message,
+        reset_link=None if email_sent else link,
+        email_sent=email_sent,
+        expires_at=expires_at,
+        must_change_password=True,
+    )
+
+
 def _owner_emails(db: Session) -> dict[str, str]:
     return {user_id: email for user_id, email in db.execute(select(User.id, User.email)).all()}
 
 
 def _infra_workers(db: Session, limit: int = 50) -> list[InfrastructureWorker]:
     emails = _owner_emails(db)
+    now = utcnow()
     rows = list(db.scalars(select(Worker).order_by(Worker.created_at.desc()).limit(limit)))
-    return [
-        InfrastructureWorker(
-            id=row.id,
-            name=row.display_name or row.name,
-            owner_email=emails.get(row.owner_id),
-            status=row.status,
-            enabled=row.enabled,
-            last_heartbeat_at=row.last_heartbeat_at,
-            cpu_count=row.cpu_count,
-            ram_total_mb=row.ram_total_mb,
-            gpu_info=row.gpu_info,
+    items: list[InfrastructureWorker] = []
+    for row in rows:
+        fresh = bool(row.heartbeat_expires_at is not None and row.heartbeat_expires_at > now)
+        if row.status == "online":
+            connection = "online" if fresh else "stale"
+        else:
+            connection = row.status
+        items.append(
+            InfrastructureWorker(
+                id=row.id,
+                name=row.display_name or row.name,
+                owner_email=emails.get(row.owner_id),
+                status=row.status,
+                enabled=row.enabled,
+                last_heartbeat_at=row.last_heartbeat_at,
+                heartbeat_fresh=fresh,
+                connection_status=connection,
+                cpu_count=row.cpu_count,
+                ram_total_mb=row.ram_total_mb,
+                gpu_info=row.gpu_info,
+            )
         )
-        for row in rows
-    ]
+    return items
 
 
 def _infra_agents(db: Session, limit: int = 50) -> list[InfrastructureAgent]:
@@ -882,22 +986,69 @@ _TOKEN_VALUE = re.compile(r"\bgcg_[A-Za-z0-9_\-\.]{8,}")
 
 
 def redact_log_line(line: str) -> str:
-    cleaned = _SECRET_LINE.sub(r"\1\2 [redacted]", line)
-    cleaned = _TOKEN_VALUE.sub("gcg_[redacted]", cleaned)
-    return cleaned[:400]
+    return redact_text(line)[:400]
+
+
+def _read_app_logs(settings: Settings, max_lines: int = 80) -> tuple[list[str], ServiceState] | None:
+    """Read rotating application log files. Does not need journald permissions."""
+
+    log_dir = settings.log_dir or ("/var/log/genesis" if os.name != "nt" else "")
+    if not log_dir or settings.environment == "test":
+        return None
+    directory = Path(log_dir)
+    if not directory.is_dir():
+        return None
+    lines: list[str] = []
+    sources: list[str] = []
+    for name in ("api.log", "worker.log"):
+        path = directory / name
+        if not path.is_file():
+            continue
+        sources.append(name)
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as handle:
+                tail = handle.readlines()[-max_lines:]
+            for raw in tail:
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    record = json.loads(raw)
+                    level = str(record.get("level") or "info").upper()
+                    logger_name = str(record.get("logger") or "genesis")
+                    message = str(record.get("message") or "")
+                    stamp = str(record.get("timestamp") or "")
+                    lines.append(redact_log_line(f"{stamp} {level} {logger_name} {message}"))
+                except ValueError:
+                    lines.append(redact_log_line(raw))
+        except OSError:
+            continue
+    if not sources:
+        return None
+    return (
+        lines[-max_lines:],
+        _service(
+            "Logs",
+            "ok",
+            f"Read {len(sources)} application log file(s) from {directory} (secrets redacted, rotation enabled).",
+        ),
+    )
 
 
 def filtered_logs(settings: Settings) -> tuple[list[str], ServiceState]:
+    app_logs = _read_app_logs(settings)
+    if app_logs is not None:
+        return app_logs
     if settings.environment == "test" or os.name == "nt":
         return (
             ["Filtered logs are not available from this environment."],
-            _service("Logs", "unverifiable", "journalctl is not available in this environment."),
+            _service("Logs", "unverifiable", "Application log files are not available in this environment."),
         )
     executable = shutil.which("journalctl")
     if not executable:
         return (
-            ["journalctl is not installed in this environment."],
-            _service("Logs", "unverifiable", "journalctl is not installed."),
+            ["No application log files found and journalctl is not installed."],
+            _service("Logs", "unverifiable", "No application log files found and journalctl is not installed."),
         )
     try:
         result = subprocess.run(
@@ -916,8 +1067,16 @@ def filtered_logs(settings: Settings) -> tuple[list[str], ServiceState]:
         detail = (result.stderr or "").strip().splitlines()
         message = detail[0] if detail else "journalctl returned an error."
         return (
-            [f"Could not read logs: {message[:200]}"],
-            _service("Logs", "unverifiable", message[:200]),
+            [
+                "Application log files were not found. The systemd journal is not readable by the "
+                "genesis service user (no journal access, no elevated permissions granted).",
+                f"Detail: {message[:160]}",
+            ],
+            _service(
+                "Logs",
+                "unverifiable",
+                "No application log files in the configured log directory; journald is not readable by the service user. Configure GENESIS_LOG_DIR and restart.",
+            ),
         )
     lines = [redact_log_line(line) for line in (result.stdout or "").splitlines()[-60:] if line.strip()]
     return lines, _service("Logs", "ok", f"Last {len(lines)} line(s) of genesis-api journal (secrets redacted).")
@@ -925,6 +1084,7 @@ def filtered_logs(settings: Settings) -> tuple[list[str], ServiceState]:
 
 def build_system(db: Session, settings: Settings) -> AdminSystemResponse:
     dialect = db.bind.dialect.name if db.bind is not None else "unknown"
+    redis_ok, _redis_detail = redis_status()
     config: dict[str, Any] = {
         "environment": settings.environment,
         "public_app_url": settings.public_app_url,
@@ -955,6 +1115,11 @@ def build_system(db: Session, settings: Settings) -> AdminSystemResponse:
         "pipeline_inline_execution": settings.pipeline_inline_execution,
         "artifact_root": settings.artifact_root,
         "backup_dir": settings.backup_dir or BACKUP_DEFAULT_DIR,
+        "backup_encryption_configured": bool(settings.backup_encryption_key),
+        "backup_retention_count": settings.backup_retention_count,
+        "log_dir": settings.log_dir or ("/var/log/genesis" if os.name != "nt" else None),
+        "redis_configured": bool(settings.redis_url),
+        "redis_shared_limits": redis_ok,
         "agent_dist_dir": settings.agent_dist_dir or None,
         "max_upload_bytes": settings.max_upload_bytes,
         "max_storage_bytes": settings.max_storage_bytes,
@@ -962,11 +1127,12 @@ def build_system(db: Session, settings: Settings) -> AdminSystemResponse:
     }
     logs, logs_service = filtered_logs(settings)
     drive_connections = int(db.scalar(select(func.count(GoogleDriveConnection.id))) or 0)
+    agent_status, agent_detail = agent_distribution_state(settings)
     integrations = [
         _service(
             "SMTP",
             "ok" if settings.email_delivery == "smtp" and settings.smtp_host else "not_configured",
-            "SMTP is configured." if settings.email_delivery == "smtp" and settings.smtp_host else "Email delivery is not configured.",
+            "SMTP is configured (send a test email to verify delivery)." if settings.email_delivery == "smtp" and settings.smtp_host else "Email delivery is not configured.",
         ),
         _service(
             "Google Drive",
@@ -975,11 +1141,7 @@ def build_system(db: Session, settings: Settings) -> AdminSystemResponse:
             if settings.google_oauth_client_id and settings.google_oauth_client_secret
             else "Google OAuth credentials are not configured.",
         ),
-        _service(
-            "Compute agents",
-            "ok" if settings.agent_dist_dir and Path(settings.agent_dist_dir).is_dir() else "not_configured",
-            f"Artifact directory: {settings.agent_dist_dir}" if settings.agent_dist_dir else "No agent artifact directory configured.",
-        ),
+        _service("Compute agents", agent_status, agent_detail),
         _service(
             "Admin console",
             "ok" if admin_initialized(db) else "not_configured",
@@ -1064,6 +1226,8 @@ def build_security(db: Session, settings: Settings, current_session_id: str | No
             "admin_key_file": str(Path(settings.admin_key_file)),
             "admin_key_exists": Path(settings.admin_key_file).is_file(),
             "origin_validation": True,
+            "rate_limit_backend": "redis" if redis_status()[0] else "in_memory",
+            "rate_limit_redis_configured": bool(settings.redis_url),
             "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         },
     )
@@ -1075,32 +1239,65 @@ def _parse_version(value: str) -> tuple[int, ...]:
 
 
 def _update_check(settings: Settings) -> ServiceState:
+    """Compare only backend releases with the API version.
+
+    GitHub releases also carry agent packages tagged ``agent-vX.Y.Z``. Those are
+    a separate component (Compute Agent) and must never be reported as a newer
+    backend release.
+    """
+
     if settings.environment == "test" or not settings.readiness_live_checks:
         return _service(
             "Update check",
             "unverifiable",
             "Live update check is disabled in this environment. Current version: " + __version__,
         )
-    url = f"https://api.github.com/repos/{settings.agent_github_repo}/releases/latest"
+    url = f"https://api.github.com/repos/{settings.agent_github_repo}/releases?per_page=30"
     try:
         request = urllib.request.Request(  # noqa: S310
             url,
             headers={"User-Agent": f"GCG-Genesis/{__version__}", "Accept": "application/vnd.github+json"},
         )
         with urllib.request.urlopen(request, timeout=4) as response:  # noqa: S310
-            payload = json.loads(response.read().decode("utf-8", errors="ignore") or "{}")
+            payload = json.loads(response.read().decode("utf-8", errors="ignore") or "[]")
     except (urllib.error.URLError, urllib.error.HTTPError, OSError, ValueError) as exc:
         return _service(
             "Update check",
             "unverifiable",
             f"Could not reach GitHub releases ({type(exc).__name__}). Current version: {__version__}",
         )
-    tag = str(payload.get("tag_name") or "").strip()
-    if not tag:
-        return _service("Update check", "unverifiable", f"No release tag returned by GitHub. Current version: {__version__}")
-    if _parse_version(tag) > _parse_version(__version__):
-        return _service("Update check", "warning", f"Newer release available: {tag} (installed {__version__}).")
-    return _service("Update check", "ok", f"Installed {__version__} is up to date with the latest GitHub release ({tag}).")
+    releases = payload if isinstance(payload, list) else []
+    backend_tags: list[str] = []
+    agent_tags: list[str] = []
+    for item in releases:
+        if not isinstance(item, dict):
+            continue
+        tag = str(item.get("tag_name") or "").strip()
+        if not tag:
+            continue
+        if tag.lower().startswith("agent-v"):
+            agent_tags.append(tag)
+        else:
+            backend_tags.append(tag)
+    agent_note = f" Latest agent release: {agent_tags[0]} (separate component; update agents from the Workers page)." if agent_tags else ""
+    if not backend_tags:
+        return _service(
+            "Update check",
+            "ok",
+            f"No newer backend release published on GitHub. Installed backend: {__version__}." + agent_note,
+        )
+    newest = max(backend_tags, key=_parse_version)
+    if _parse_version(newest) > _parse_version(__version__):
+        return _service(
+            "Update check",
+            "warning",
+            f"Newer backend release available: {newest} (installed {__version__})." + agent_note,
+        )
+    return _service(
+        "Update check",
+        "ok",
+        f"Installed backend {__version__} is up to date with the latest backend release ({newest})." + agent_note,
+    )
 
 
 def build_maintenance(db: Session, settings: Settings) -> AdminMaintenanceResponse:

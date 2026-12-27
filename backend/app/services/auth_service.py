@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, field_error
+from app.core.rate_limit import RedisError, backend as rate_limit_backend
 from app.core.security import (
     hash_password,
     hash_token,
@@ -61,9 +62,20 @@ _SENSITIVE_COLUMNS = {
 
 
 class LoginThrottle:
-    """Small in-memory failed-login limiter. One API process is assumed in Phase 1."""
+    """Failed-attempt limiter shared through Redis when configured.
 
-    def __init__(self, max_failures: int = 8, window_seconds: int = 900, max_keys: int = 5000) -> None:
+    Falls back to per-process memory when GENESIS_REDIS_URL is empty or Redis is
+    unreachable, so authentication stays available during a Redis outage.
+    """
+
+    def __init__(
+        self,
+        name: str = "login",
+        max_failures: int = 8,
+        window_seconds: int = 900,
+        max_keys: int = 5000,
+    ) -> None:
+        self.name = name
         self.max_failures = max_failures
         self.window_seconds = window_seconds
         self.max_keys = max_keys
@@ -80,6 +92,13 @@ class LoginThrottle:
         return attempts
 
     def retry_after(self, key: str) -> int:
+        store = rate_limit_backend()
+        if store is not None:
+            try:
+                count, ttl = store.count(f"{self.name}:{key}")
+                return max(1, ttl) if count >= self.max_failures else 0
+            except RedisError:
+                pass
         with self._lock:
             now = time.monotonic()
             attempts = self._prune(key, now)
@@ -88,6 +107,13 @@ class LoginThrottle:
             return max(1, int(self.window_seconds - (now - attempts[0])) + 1)
 
     def record_failure(self, key: str) -> None:
+        store = rate_limit_backend()
+        if store is not None:
+            try:
+                store.increment(f"{self.name}:{key}", self.window_seconds)
+                # Keep a local window too so a Redis failure mid-window degrades safely.
+            except RedisError:
+                pass
         with self._lock:
             now = time.monotonic()
             attempts = self._prune(key, now)
@@ -98,17 +124,29 @@ class LoginThrottle:
                 self._failures.popitem(last=False)
 
     def reset(self, key: str) -> None:
+        store = rate_limit_backend()
+        if store is not None:
+            try:
+                store.delete(f"{self.name}:{key}")
+            except RedisError:
+                pass
         with self._lock:
             self._failures.pop(key, None)
 
     def clear(self) -> None:
+        store = rate_limit_backend()
+        if store is not None:
+            try:
+                store.delete_prefix(f"{self.name}:")
+            except RedisError:
+                pass
         with self._lock:
             self._failures.clear()
 
 
-login_throttle = LoginThrottle()
-register_limiter = LoginThrottle(max_failures=20, window_seconds=900)
-reset_limiter = LoginThrottle(max_failures=20, window_seconds=900)
+login_throttle = LoginThrottle("login")
+register_limiter = LoginThrottle("register", max_failures=20, window_seconds=900)
+reset_limiter = LoginThrottle("reset", max_failures=20, window_seconds=900)
 
 
 def _new_session(
@@ -341,18 +379,8 @@ def register_user(
             details={"email_verification_required": True},
         )
         db.commit()
-        link = email_service.verify_email_url(settings, token)
         try:
-            email_service.send_email(
-                settings,
-                to=user.email,
-                subject="Verify your GCG Genesis email",
-                body=(
-                    "Welcome to GCG Genesis.\n\n"
-                    f"Verify your email address with this one-time link:\n{link}\n\n"
-                    "If you did not create this account, ignore this message."
-                ),
-            )
+            email_service.send_verification_email(settings, to=user.email, token=token)
         except AppError:
             # The account and token exist; the owner can request another email later.
             logger.exception("verification_email_failed")
@@ -525,6 +553,8 @@ def change_password(db: Session, user: User, session: UserSession, payload: Chan
 
     now = utcnow()
     user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    user.password_changed_at = now
     user.updated_at = now
     db.execute(
         update(UserSession)
@@ -547,6 +577,7 @@ def change_password(db: Session, user: User, session: UserSession, payload: Chan
     )
     db.commit()
     db.refresh(user)
+    email_service.send_password_changed_email(get_settings(), to=user.email)
 
 
 def request_password_reset(
@@ -595,17 +626,11 @@ def request_password_reset(
         details={},
     )
     db.commit()
-    link = email_service.account_reset_url(settings, token)
-    email_service.send_email(
-        settings,
-        to=user.email,
-        subject="Reset your GCG Genesis password",
-        body=(
-            "A password reset was requested for your GCG Genesis account.\n\n"
-            f"Reset your password with this one-time link:\n{link}\n\n"
-            "If you did not request this, ignore this message. Your password did not change."
-        ),
-    )
+    try:
+        email_service.send_password_reset_email(settings, to=user.email, token=token)
+    except AppError:
+        # Keep the same generic response so delivery failures do not reveal accounts.
+        logger.exception("password_reset_email_failed")
     dev_token = (
         token
         if settings.environment != "production" and settings.email_delivery == "console"
@@ -638,7 +663,18 @@ def reset_password(db: Session, payload: ResetPasswordRequest) -> None:
         )
     now = utcnow()
     user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    user.password_changed_at = now
     user.updated_at = now
+    db.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "password_reset",
+            AuthToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
     db.execute(
         update(UserSession)
         .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
@@ -655,6 +691,7 @@ def reset_password(db: Session, payload: ResetPasswordRequest) -> None:
         details={},
     )
     db.commit()
+    email_service.send_password_changed_email(get_settings(), to=user.email)
 
 
 def verify_email(
@@ -731,23 +768,119 @@ def resend_verification(
         timedelta(hours=settings.email_verification_ttl_hours),
     )
     db.commit()
-    link = email_service.verify_email_url(settings, token)
-    email_service.send_email(
-        settings,
-        to=user.email,
-        subject="Verify your GCG Genesis email",
-        body=(
-            "Verify your GCG Genesis email address with this one-time link:\n"
-            f"{link}\n\n"
-            "If you did not create this account, ignore this message."
-        ),
-    )
+    try:
+        email_service.send_verification_email(settings, to=user.email, token=token)
+    except AppError:
+        logger.exception("verification_email_failed")
     dev_token = (
         token
         if settings.environment != "production" and settings.email_delivery == "console"
         else None
     )
     return message, dev_token
+
+
+# ---------------------------------------------------------------------------
+# Server-side and admin-initiated password recovery
+# ---------------------------------------------------------------------------
+
+
+def _revoke_all_sessions_and_reset_tokens(db: Session, user: User, now: datetime) -> int:
+    result = db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    db.execute(
+        update(AuthToken)
+        .where(AuthToken.user_id == user.id, AuthToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    return int(result.rowcount or 0)
+
+
+def create_admin_password_reset_token(db: Session, user: User) -> tuple[str, datetime]:
+    """Issue a single-use reset token, revoke sessions and require a password change.
+
+    Called from the private admin console. The raw token is returned once and is
+    stored only as a SHA-256 hash. It is never logged.
+    """
+
+    settings = get_settings()
+    now = utcnow()
+    _revoke_all_sessions_and_reset_tokens(db, user, now)
+    raw = new_token(32)
+    expires_at = now + timedelta(minutes=settings.password_reset_ttl_minutes)
+    db.add(
+        AuthToken(
+            id=new_id(),
+            user_id=user.id,
+            purpose="password_reset",
+            token_hash=hash_token(raw),
+            created_at=now,
+            expires_at=expires_at,
+        )
+    )
+    user.must_change_password = True
+    user.updated_at = now
+    audit_service.record(
+        db,
+        owner_id=user.id,
+        actor_id=user.id,
+        action="auth.password_reset_initiated",
+        resource_type="user",
+        resource_id=user.id,
+        summary=f"Administrator initiated a password reset for {user.email}; sessions revoked.",
+        details={"sessions_revoked": True, "must_change_password": True},
+    )
+    db.commit()
+    return raw, expires_at
+
+
+def reset_password_by_server(
+    db: Session,
+    user: User,
+    new_password: str,
+    *,
+    operator: str = "server-cli",
+) -> None:
+    """Reset a workspace account password from the server CLI (owner recovery).
+
+    The operator sets a new password interactively; it is stored only as an
+    Argon2id hash. The account must choose another password on next sign-in.
+    """
+
+    now = utcnow()
+    user.password_hash = hash_password(new_password)
+    user.must_change_password = True
+    user.password_changed_at = now
+    user.updated_at = now
+    revoked = _revoke_all_sessions_and_reset_tokens(db, user, now)
+    audit_service.record(
+        db,
+        owner_id=user.id,
+        actor_id=user.id,
+        action="auth.password_reset_server",
+        resource_type="user",
+        resource_id=user.id,
+        summary=f"Password reset for {user.email} from the server CLI ({operator}); forced change pending.",
+        details={"operator": operator, "sessions_revoked": revoked, "must_change_password": True},
+    )
+    db.commit()
+    logger.warning(
+        "account_password_reset_server user_id=%s sessions_revoked=%s",
+        user.id,
+        revoked,
+    )
+
+
+def find_owner_accounts(db: Session, email: str | None = None) -> list[User]:
+    """Find workspace owner accounts for recovery. Optionally narrow by exact email."""
+
+    query = select(User).where(User.role == "owner")
+    if email:
+        query = select(User).where(User.email == normalize_email(email))
+    return list(db.scalars(query.order_by(User.created_at.asc(), User.id.asc()).limit(20)))
 
 
 # ---------------------------------------------------------------------------
