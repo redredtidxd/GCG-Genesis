@@ -66,9 +66,9 @@ accessed or modified.
 | F4 | Medium | Served frontend | Security headers covered JSON API responses but not the built single-page app (no CSP for HTML/assets). | **Fixed.** Added a restrictive CSP for non-API responses (`default-src 'self'`, `script-src 'self'`, no inline scripts, `frame-ancestors 'none'`, `object-src 'none'`). Asserted in `test_built_frontend_is_served_with_spa_fallback_and_safe_api_404`. Verified against the built `index.html` (external module script only). |
 | F5 | Low | Docker deployment | `uvicorn --forwarded-allow-ips='*'` trusted `X-Forwarded-For` from any peer, allowing IP spoofing of audit/throttle keys when the container port is exposed directly. | **Fixed.** Default changed to `127.0.0.1`; override only when a trusted local proxy is used. |
 | F6 | Medium | Multi-tenant model | Resources are isolated per account (`owner_id`), but there are **no organizations, teams, memberships, invitations or project sharing**. The prompt's organization roles cannot be selected because no organization model exists. | **Not implemented; documented as remaining.** Account-level isolation is enforced and tested; organization-level tenancy needs a dedicated schema/API/UI release. |
-| F7 | Medium | Authentication | No multi-factor authentication, no suspicious-login email notification, and rate limiting is in-memory per API process (single-process deployment). Registration still discloses whether an email is already registered (login and password reset do not). | **Open / documented.** Requires shared rate-limit storage and email delivery; not changed to avoid breaking current account flows. |
+| F7 | Medium | Authentication | No multi-factor authentication for workspace users, no suspicious-login email notification, and rate limiting is in-memory per API process (single-process deployment). Registration still discloses whether an email is already registered (login and password reset do not). | **Partially addressed (v0.9.1).** The private owner admin console now mandates TOTP + single-use recovery codes, has persistent DB lockout, idle session expiry and revokes sessions. Workspace-user MFA, suspicious-login emails and a shared rate limiter remain open (reported as a warning in Production Readiness). |
 | F8 | Low | Frontend UX | Simple/Advanced interface modes and workspace-type setup (personal, freelancer, small business, enterprise) are not implemented. Current onboarding uses the guided tutorial, first-run checklist, contextual help and InfoTips. | **Open / documented.** |
-| F9 | Low | Deployment automation | Installer supports only the current HTTP/IP mode; HTTPS/Nginx setup is manual and not executed here. | **Prepared, not applied.** Added `deploy/nginx/genesis.conf.example` and exact steps in `docs/DEPLOYMENT.md`; no DNS, certificate or firewall change was made. |
+| F9 | Low | Deployment automation | Installer supports only the HTTP/IP mode; domain/HTTPS setup is manual. | **Resolved in production (v0.9.1).** Production serves `https://genesis-gcg.duckdns.org` through **Caddy** (`/etc/caddy/Caddyfile`, reverse proxy to `127.0.0.1:8090`). Genesis does not use Nginx; the stale Nginx template was removed and `deploy/Caddyfile` is the reference. Docs updated in `docs/DEPLOYMENT.md`; live HTTPS/headers verified. |
 | F10 | Info | Infra / VPS | The live Hetzner VPS could not be inspected from this workspace (no SSH access configured here). SSH, firewall, systemd hardening and PostgreSQL exposure must be verified on the server with the commands in `docs/DEPLOYMENT.md`. | **Not verified; commands documented.** |
 | F11 | Info | Google Drive | OAuth flow, PKCE S256, hashed single-use state, encrypted tokens and disconnection were verified with mocked Google endpoints only. Real consent requires the final HTTPS domain and Google Cloud credentials. | **Prepared; not claimed operational.** |
 | F12 | Info | Supply chain | No automated dependency vulnerability scan or SBOM tooling is configured in this environment. Lockfiles exist (`backend/uv.lock`, `frontend/package-lock.json`), npm and pip installs passed. | **Open / documented.** |
@@ -121,3 +121,65 @@ accessed or modified.
    permissions, backup encryption/restore drill) must be run on the VPS (F10).
 5. Dependency vulnerability scanning/SBOM and CI security checks (F12).
 6. Simple/Advanced modes and workspace templates (F8).
+
+---
+
+# v0.9.1 — Owner admin console, HTTPS and Production Readiness (2026-12-27)
+
+**Scope:** separate owner admin console (`/admin`, `/api/v1/admin/console/*`), database migration
+`0015_admin_console`, Caddy HTTPS production verification, Production Readiness service, and
+full backend/frontend checks.
+
+## Added controls
+
+- **Independent admin authentication:** admin account stored in `admin_accounts` (not a workspace
+  user). Argon2id password hash, mandatory TOTP (RFC 6238) with replay protection, encrypted TOTP
+  secret (Fernet, key file mode 0600), 10 hashed single-use recovery codes. No default account.
+  Initialization and recovery are CLI-only and run on the server.
+- **Admin session isolation:** separate `gcg_admin_session` cookie (HttpOnly, SameSite=Strict,
+  Secure with `GENESIS_COOKIE_SECURE`), separate CSRF token, idle expiry (default 30 min),
+  maximum session lifetime (default 8 h), one-by-one and revoke-all controls.
+- **Brute-force protection:** persistent account lockout (default 5 failures → 15 min) in the
+  database plus an in-memory per-IP throttle. Generic error messages.
+- **HTTPS enforcement:** admin endpoints return `403 https_required` over HTTP when
+  `GENESIS_ENVIRONMENT=production` or `GENESIS_COOKIE_SECURE=true`. Caddy terminates TLS for
+  `genesis-gcg.duckdns.org` and proxies to `127.0.0.1:8090`.
+- **Audit:** `admin_security_events` records admin logins, failures, lockouts, session
+  revocations, user suspensions/reactivations, integrity checks and test emails.
+- **User suspension:** `users.suspended_at` / `suspended_reason`; suspending requires a reason and
+  `confirm: true`, revokes all user sessions, blocks login (`account_suspended`) and is audited.
+- **Production Readiness:** 22 checks with explicit statuses, meaning, importance, missing items,
+  fix instructions, commands and SSH/manual/credential flags; setup guides for admin, Caddy HTTPS,
+  Google Drive, SMTP, workers/agents, backups and recovery. Live TLS/HTTPS checks contact only the
+  configured public host and are disabled in tests. No secret value is returned by the API.
+- **Documentation and proxy:** `deploy/nginx/genesis.conf.example` removed; `deploy/Caddyfile`
+  updated for the production domain. Docs reference Caddy only.
+
+## Verification in this delivery
+
+- Backend: **232 passed, 6 skipped** (includes 20 new tests in `backend/tests/test_admin_console.py`:
+  anonymous/workspace-owner denial, CSRF, TOTP replay, recovery-code single use, lockout, idle
+  expiry, HTTPS enforcement, revocation, suspension, readiness, redaction, recovery rotation).
+- Migration `0015_admin_console`: `upgrade head → downgrade 0014_remote_compute_agent → upgrade head`
+  on a temporary SQLite database passed. PostgreSQL was not available in this environment.
+- Frontend: `npm run build` (TypeScript + Vite) passed.
+- Live production checks from this workspace: `https://genesis-gcg.duckdns.org` returned
+  HTTP 200 (with CSP, HSTS, X-Frame-Options, Referrer-Policy, `Via: 1.1 Caddy`),
+  `/api/v1/health` returned `status: ok` version `0.9.0` (deployment is still on the previous
+  version; v0.9.1 is not deployed), `/api/v1/auth/state` returned `setup_required: false`,
+  `/api/v1/docs` returned 404, `/admin` returned the SPA fallback HTML.
+- **Not verified:** the v0.9.1 admin console in a real browser, the admin CLI on the VPS,
+  live TLS/HTTPS probes from the new readiness code against production, SMTP delivery,
+  Google OAuth consent with real credentials, PostgreSQL migration of `0015`, and agent/worker
+  heartbeats against the new version.
+
+## Remaining risks
+
+1. Workspace-user MFA, suspicious-login email alerts, shared rate limiting for multiple API
+   processes (F7).
+2. Organizations/teams (F6), Simple/Advanced modes (F8), CVE/SBOM automation (F12).
+3. SMTP and Google Drive must be verified with real credentials; configuration alone is not proof.
+4. v0.9.1 still needs deployment to the VPS (migration `0015`, rebuild frontend, restart services,
+   initialize the admin account, and verify from `/admin`).
+5. Server-level checks (SSH, firewall, service users, PostgreSQL listening address, permissions,
+   backup restore drill) remain manual on the VPS (F10).

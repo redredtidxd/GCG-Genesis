@@ -1246,7 +1246,7 @@ The Phase 2 deployment security review in [SECURITY.md](SECURITY.md) records the
 fixed, residual risks, a production checklist, and a Caddy example with a SPA Content-Security-Policy.
 The main required steps:
 
-- Serve the SPA and API behind TLS with a reverse proxy (Caddy or nginx), set
+- Serve the SPA and API behind TLS with Caddy (the supported reverse proxy; Genesis does not use Nginx), and set
   `GENESIS_ENVIRONMENT=production`, `GENESIS_COOKIE_SECURE=true`, real `GENESIS_ALLOWED_ORIGINS`
   and `GENESIS_ALLOWED_HOSTS`, and leave `GENESIS_EXPOSE_DOCS` unset or `false` unless docs are
   intentionally public.
@@ -1254,7 +1254,7 @@ The main required steps:
   `pg_dump`/`pg_restore` on `PATH` for the backup CLI.
 - Move login throttling to Redis or PostgreSQL for multiple API workers. Trust proxy headers only
   from the known proxy. Add proxy-level rate limits.
-- Add a Content-Security-Policy for the SPA at the static host.
+- A Content-Security-Policy is now sent by the API for the served SPA (F4, added 2026-12-27).
 - Schedule `app.ops.backup backup`, run `verify`, and test `restore`. Backups are not encrypted;
   store them on protected encrypted storage.
 - Extend audit records to authentication, job control, checkpoint deletion, and token issuance;
@@ -1469,3 +1469,23 @@ simulated in Phase 1.
 - Exports produce verified artifacts without modifying checkpoints.
 - Additional providers implement the connector protocol without engine changes.
 - Outnode AI integration uses documented API contracts and scoped tokens.
+
+## Owner admin console and Production Readiness (v0.9.1)
+
+- The private owner console lives at `/admin` (SPA route) and `/api/v1/admin/console/*` (API).
+  It uses independent tables: `admin_accounts` (Argon2id password hash, Fernet-encrypted TOTP
+  secret, hashed single-use recovery codes, persistent lockout counters), `admin_sessions`
+  (separate `gcg_admin_session` cookie with SameSite=Strict, CSRF token, idle expiry) and
+  `admin_security_events` (append-only administrative audit log). Migration:
+  `0015_admin_console` (also adds `users.suspended_at` / `users.suspended_reason`).
+- Authentication is backend-only: password + mandatory TOTP (replay-protected) or one recovery
+  code. HTTPS is enforced for admin endpoints in production/secure-cookie mode. Sessions expire
+  after inactivity and can be revoked. Suspended workspace users lose active sessions and cannot
+  sign in.
+- `readiness_service.py` computes Production Readiness checks (domain, HTTPS, live TLS/HTTPS
+  probe, cookies, CORS, hosts, PostgreSQL, Alembic head, API, systemd services, workers, agents,
+  SMTP, Google OAuth/Drive, backups, storage, permissions, environment, admin console, session
+  security, rate limiting, file integrity, production config) and setup guides with exact
+  commands.
+- HTTPS in production: Caddy terminates TLS for `genesis-gcg.duckdns.org` and proxies to
+  `127.0.0.1:8090`; uvicorn trusts proxy headers only from `127.0.0.1`.

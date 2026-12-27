@@ -1,7 +1,7 @@
-# GCG Genesis v0.9.0 container image: backend API + built UI + optional worker.
+# GCG Genesis v0.9.1 container image: backend API + built UI + optional worker.
 # The API serves the built frontend on the same port (no domain or proxy required).
 # Build from the repository root:
-#   docker build -f deploy/Dockerfile -t gcg-genesis:0.9.0 .
+#   docker build -f deploy/Dockerfile -t gcg-genesis:0.9.1 .
 
 FROM node:22-bookworm-slim AS frontend-build
 WORKDIR /build/frontend

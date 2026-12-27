@@ -1,5 +1,5 @@
 [Unit]
-Description=GCG Genesis training and evaluation worker (v0.9.0)
+Description=GCG Genesis training and evaluation worker (v0.9.1)
 After=network-online.target genesis-api.service postgresql.service
 Wants=network-online.target postgresql.service
 

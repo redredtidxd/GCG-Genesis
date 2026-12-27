@@ -1,5 +1,6 @@
 """Database models. Import every model here so metadata stays complete."""
 
+from app.models.admin_console import AdminAccount, AdminSecurityEvent, AdminSession
 from app.models.artifact import Artifact
 from app.models.audit import AuditEvent
 from app.models.checkpoint import Checkpoint
@@ -37,6 +38,9 @@ from app.models.worker import (
 )
 
 __all__ = [
+    "AdminAccount",
+    "AdminSecurityEvent",
+    "AdminSession",
     "Artifact",
     "AuditEvent",
     "AuthToken",

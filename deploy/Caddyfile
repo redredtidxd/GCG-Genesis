@@ -1,10 +1,24 @@
-# Optional reverse proxy. The default Genesis installation does NOT need Caddy: the API
-# serves both the web UI and /api on port 8090 over plain HTTP by IP (no domain).
-# Use this file only if you later add a proxy or a domain in front of Genesis.
-:80 {
+# GCG Genesis — Caddy reverse proxy for HTTPS.
+#
+# This is the supported production topology:
+#   Browser / workers / agents
+#     -> https://genesis-gcg.duckdns.org (Caddy, ports 80/443, automatic TLS)
+#     -> 127.0.0.1:8090 (genesis-api: built UI + /api)
+#
+# Caddy obtains and renews the certificate automatically. Genesis does NOT use Nginx.
+# Server firewall: allow 80 and 443 publicly; keep 8090 bound to localhost or blocked.
+#
+# To use a different domain, replace genesis-gcg.duckdns.org below and in
+# /etc/genesis/genesis.env (GENESIS_PUBLIC_APP_URL, GENESIS_ALLOWED_ORIGINS,
+# GENESIS_ALLOWED_HOSTS).
+
+genesis-gcg.duckdns.org {
 	encode zstd gzip
-	request_body {
-		max_size 30MB
-	}
-	reverse_proxy {$GENESIS_UPSTREAM:127.0.0.1:8090}
+	reverse_proxy 127.0.0.1:8090
 }
+
+# Local-only HTTP fallback for development or an IP-only install (not for production).
+# Uncomment only when there is no domain or TLS certificate yet.
+# :8090 {
+# 	reverse_proxy 127.0.0.1:8090
+# }

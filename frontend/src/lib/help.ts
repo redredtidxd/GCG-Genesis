@@ -713,7 +713,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Worker: process that claims and executes jobs with heartbeats and leases.',
     ],
     options: [
-      { name: 'Is Genesis v1.0.0?', description: 'No. This is v0.9.0, a usable release before 1.0.0. Further modules and improvements will follow.' },
+      { name: 'Is Genesis v1.0.0?', description: 'No. This is v0.9.1, a usable release before 1.0.0. Further modules and improvements will follow.' },
       { name: 'Can Genesis train on CPU?', description: 'Yes. Real PyTorch CPU training works for small models and tests. Large models need a CUDA GPU worker.' },
       { name: 'Does Genesis simulate GPU or metrics?', description: 'No. Missing hardware, VRAM, CUDA, or metrics are shown as unavailable/unknown.' },
       { name: 'Can another user see my data?', description: 'No. Resources are owner-scoped and cross-account requests return 404.' },

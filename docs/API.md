@@ -1,4 +1,4 @@
-# GCG Genesis v0.9.0 — API overview
+# GCG Genesis v0.9.1 — API overview
 
 Base URL: `https://your-genesis-host/api/v1` (local: `http://127.0.0.1:8000/api/v1`).
 OpenAPI docs are available at `/api/v1/docs` in development; production hides docs
@@ -151,3 +151,33 @@ python -m app.ops.backup restore backups/genesis-backup-YYYYMMDD-HHMMSS --force
 ```
 
 See `README.md` for worker commands and `docs/SECURITY.md` for security details.
+
+## Owner admin console (`/admin/console`)
+
+These endpoints are **not** part of the workspace account API. They use the separate
+`gcg_admin_session` cookie (HttpOnly, SameSite=Strict, Secure in production), the
+`X-CSRF-Token` header for unsafe methods, HTTPS enforcement in production and persistent
+lockout. Anonymous and workspace-session requests receive 401 `admin_not_authenticated`.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/admin/console/auth/state` | none | Initialization flag, admin session state, HTTPS requirement |
+| POST | `/admin/console/auth/login` | none (throttled/locked) | Password + TOTP code (or recovery code) |
+| POST | `/admin/console/auth/logout` | admin + CSRF | Revoke current admin session |
+| GET | `/admin/console/overview` | admin | Services, counts, alerts, readiness summary |
+| GET | `/admin/console/users` | admin | List workspace accounts with status and session count |
+| POST | `/admin/console/users/{id}/suspend` | admin + CSRF | Suspend account (reason + `confirm: true`), revoke sessions |
+| POST | `/admin/console/users/{id}/reactivate` | admin + CSRF | Reactivate account (`confirm: true`) |
+| GET | `/admin/console/infrastructure` | admin | Services, host resources, workers, agents, tasks |
+| GET | `/admin/console/models` | admin | Models, training counts, recent trainings, workers |
+| GET | `/admin/console/system` | admin | Non-secret config, services, integrations, filtered logs |
+| GET | `/admin/console/security` | admin | Admin sessions, events, failed attempts, security config |
+| POST | `/admin/console/security/sessions/{id}/revoke` | admin + CSRF | Revoke one admin session |
+| POST | `/admin/console/security/sessions/revoke-others` | admin + CSRF | Revoke all other admin sessions |
+| GET | `/admin/console/readiness` | admin | Production Readiness checks and setup guides |
+| POST | `/admin/console/readiness/test-email` | admin + CSRF | Send a real SMTP test email (`confirm: true`) |
+| GET | `/admin/console/maintenance` | admin | Update check, backups, artifacts, commands |
+| POST | `/admin/console/maintenance/integrity-check` | admin + CSRF | Read-only DB + artifact SHA-256 verification |
+
+Initialization and recovery are CLI-only (`python -m app.admin_cli init|recover|status`); see
+`docs/ADMIN_CONSOLE.md`. No default credentials exist.

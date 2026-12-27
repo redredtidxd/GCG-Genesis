@@ -1,4 +1,4 @@
-# Genesis v0.9.0 — Deployment guide (PostgreSQL, no domain)
+# Genesis v0.9.1 — Deployment guide (Caddy HTTPS + PostgreSQL)
 
 This guide installs GCG Genesis on a Linux server with **PostgreSQL** and **no domain**:
 the API also serves the built web UI over HTTP on the server IP and port `8090`.
@@ -232,19 +232,31 @@ EOF
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 ```
 
-The API publishes `${GENESIS_PORT:-8090}`. `deploy/Caddyfile` is optional and not used by the
-default installation.
+The API publishes `${GENESIS_PORT:-8090}`. For a public domain, put Caddy in front of it using
+the `deploy/Caddyfile` reference; Genesis does not use Nginx.
 
-## 10. HTTPS with a domain (prepared, not applied)
+## 10. HTTPS with a domain (Caddy in production)
 
-The current production installation uses HTTP by IP and has **no domain**. HTTP is not adequate
-for entering credentials on a public network. Genesis shows this warning in Setup & System >
-Production security diagnosis and never reports an HTTP deployment as fully secure. CSRF,
-SameSite, HttpOnly cookies and server-side session validation remain enabled in all cases; never
-disable them to make a feature work.
+**Current production topology (already applied):**
 
-The application is prepared for a future domain with environment variables only. No domain, DNS
-record, certificate, firewall rule or HSTS header was changed by this release.
+- Domain: `https://genesis-gcg.duckdns.org`
+- DNS: `genesis-gcg.duckdns.org` → `46.225.55.90`
+- Reverse proxy: **Caddy** (`/etc/caddy/Caddyfile`), automatic TLS certificate and renewal.
+  **Genesis does not use Nginx.**
+- Genesis API/UI: `127.0.0.1:8090` (`genesis-api.service`), PostgreSQL + `genesis-worker.service`
+- Installation: `/opt/genesis`, environment `/etc/genesis/genesis.env`
+
+`deploy/Caddyfile` in the repository is the reference configuration:
+
+```caddyfile
+genesis-gcg.duckdns.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8090
+}
+```
+
+Caddy listens on 80/443 and redirects HTTP to HTTPS automatically. Do not install Nginx and do
+not expose port 8090 publicly.
 
 ### 10.1 Variable mapping
 
@@ -259,69 +271,63 @@ record, certificate, firewall rule or HSTS header was changed by this release.
 | OAuth callback | `GENESIS_GOOGLE_DRIVE_REDIRECT_URI` | Optional; defaults to `<GENESIS_PUBLIC_APP_URL>/api/v1/integrations/google-drive/callback`. |
 | OAuth encryption key | `GENESIS_INTEGRATION_ENCRYPTION_KEY` | Keep the existing value; changing it makes stored Drive tokens unreadable. |
 
-### 10.2 Production HTTPS checklist (future subdomain)
+### 10.2 Production HTTPS checklist (verify, do not rebuild)
 
-Placeholders: `<GENESIS_SUBDOMAIN>`, `<SERVER_IP>`, `<EMAIL>`. Do not commit real values.
+Only run these steps when setting up a new server; production already has HTTPS. Never change
+secrets or certificates that already work.
 
-1. **Create the DNS record** at your DNS provider: `A <GENESIS_SUBDOMAIN> -> <SERVER_IP>`
-   (and `AAAA` only if IPv6 is configured). Wait for propagation:
+1. **Verify DNS and Caddy:**
    ```bash
-   dig +short <GENESIS_SUBDOMAIN>
+   dig +short genesis-gcg.duckdns.org          # expect 46.225.55.90
+   cat /etc/caddy/Caddyfile                     # expect genesis-gcg.duckdns.org { reverse_proxy 127.0.0.1:8090 }
+   sudo caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl status caddy --no-pager
    ```
-2. **Keep the current service working** on `127.0.0.1:8090`. Block direct public access to port
-   `8090` in the firewall only after the proxy is verified (keep SSH open):
+2. **Verify TLS and HTTP→HTTPS redirect:**
    ```bash
-   sudo ufw status verbose
-   # Later, after HTTPS works: allow 80,443 and deny 8090 from the public network.
+   curl -sI https://genesis-gcg.duckdns.org | head -20
+   curl -sI http://genesis-gcg.duckdns.org | head -n 5     # expect 308 to https
+   echo | openssl s_client -servername genesis-gcg.duckdns.org -connect genesis-gcg.duckdns.org:443 2>/dev/null | openssl x509 -noout -dates
    ```
-3. **Install Nginx and Certbot** (Debian/Ubuntu):
+3. **Confirm the HTTPS environment in `/etc/genesis/genesis.env`** (keep every secret):
    ```bash
-   sudo apt-get update
-   sudo apt-get install -y nginx certbot python3-certbot-nginx
-   sudo mkdir -p /var/www/letsencrypt
+   sudo grep -E 'GENESIS_(PUBLIC_APP_URL|ALLOWED_ORIGINS|ALLOWED_HOSTS|ALLOW_INSECURE_HTTP|COOKIE_SECURE|EXPOSE_DOCS|ENVIRONMENT)=' /etc/genesis/genesis.env
    ```
-4. **Prepare the site template** from `deploy/nginx/genesis.conf.example`:
+   Expected:
+   ```env
+   GENESIS_PUBLIC_APP_URL=https://genesis-gcg.duckdns.org
+   GENESIS_ALLOWED_ORIGINS=https://genesis-gcg.duckdns.org
+   GENESIS_ALLOWED_HOSTS=genesis-gcg.duckdns.org,127.0.0.1,localhost
+   GENESIS_ALLOW_INSECURE_HTTP=false
+   GENESIS_COOKIE_SECURE=true
+   GENESIS_EXPOSE_DOCS=false
+   ```
+   If a value must change, back up the file first (`sudo cp -a /etc/genesis/genesis.env
+   /etc/genesis/genesis.env.bak-$(date +%F)`), edit it, then `sudo systemctl restart genesis-api
+   genesis-worker`.
+4. **Verify API, security headers and hidden docs:**
    ```bash
-   sudo cp /opt/genesis/deploy/nginx/genesis.conf.example /etc/nginx/sites-available/genesis
-   sudo sed -i 's/<GENESIS_SUBDOMAIN>/<GENESIS_SUBDOMAIN>/g' /etc/nginx/sites-available/genesis
-   sudo ln -s /etc/nginx/sites-available/genesis /etc/nginx/sites-enabled/genesis
+   curl -fsS https://genesis-gcg.duckdns.org/api/v1/health
+   curl -sI https://genesis-gcg.duckdns.org | grep -iE 'strict-transport|content-security|x-frame-options|referrer-policy'
+   curl -sI https://genesis-gcg.duckdns.org/api/v1/docs | head -1     # expect 404
    ```
-5. **Obtain the certificate** (webroot before the TLS server block is active, or use
-   `certbot --nginx -d <GENESIS_SUBDOMAIN>` after pointing Nginx at the domain):
+   `Strict-Transport-Security` is emitted by the API automatically in production with secure
+   cookies enabled. Sign in with a test account and confirm `gcg_session` is `Secure; HttpOnly;
+   SameSite=Lax`.
+5. **WebSockets and workers:** the frontend opens `wss://<host>/api/v1/ws/events` on the same
+   HTTPS origin; the API validates `Origin`. Remote workers and agents must use
+   `https://genesis-gcg.duckdns.org` as the base URL:
    ```bash
-   sudo certbot certonly --webroot -w /var/www/letsencrypt -d <GENESIS_SUBDOMAIN> --email <EMAIL> --agree-tos --no-eff-email
-   sudo nginx -t && sudo systemctl reload nginx
+   cd /opt/genesis/backend
+   .venv/bin/python -m app.worker.worker --api-url https://genesis-gcg.duckdns.org --enrollment-token '<token>' --once
    ```
-   Verify automatic renewal: `sudo certbot renew --dry-run`.
-6. **Switch Genesis to HTTPS** in `/etc/genesis/genesis.env` (keep every secret unchanged):
-   ```bash
-   sudo cp -a /etc/genesis/genesis.env /etc/genesis/genesis.env.bak-$(date +%F)
-   sudo sed -i \
-     -e 's|^GENESIS_PUBLIC_APP_URL=.*|GENESIS_PUBLIC_APP_URL=https://<GENESIS_SUBDOMAIN>|' \
-     -e 's|^GENESIS_ALLOWED_ORIGINS=.*|GENESIS_ALLOWED_ORIGINS=https://<GENESIS_SUBDOMAIN>|' \
-     -e 's|^GENESIS_ALLOWED_HOSTS=.*|GENESIS_ALLOWED_HOSTS=<GENESIS_SUBDOMAIN>,127.0.0.1,localhost|' \
-     -e 's|^GENESIS_COOKIE_SECURE=.*|GENESIS_COOKIE_SECURE=true|' \
-     -e 's|^GENESIS_ALLOW_INSECURE_HTTP=.*|GENESIS_ALLOW_INSECURE_HTTP=false|' \
-     -e 's|^GENESIS_EXPOSE_DOCS=.*|GENESIS_EXPOSE_DOCS=false|' \
-     /etc/genesis/genesis.env
-   sudo chown root:genesis /etc/genesis/genesis.env && sudo chmod 640 /etc/genesis/genesis.env
-   sudo systemctl restart genesis-api genesis-worker
-   ```
-   The API validates production cookie/transport settings at startup. If the unit fails, check
-   `journalctl -u genesis-api -n 50 --no-pager` and restore the `.bak` file.
-7. **Verify HTTPS** before enabling HSTS:
-   ```bash
-   curl -fsS https://<GENESIS_SUBDOMAIN>/api/v1/health
-   curl -sI http://<GENESIS_SUBDOMAIN>/ | head -n 5   # expect 301 to https
-   curl -sI https://<GENESIS_SUBDOMAIN>/api/v1/status | grep -iE 'strict-transport|content-security|set-cookie'
-   ```
-   Sign in with a test account, confirm the `gcg_session` cookie has `Secure; HttpOnly; SameSite=Lax`
-   and that Setup & System > Production security diagnosis reports **Fully secure** (admin/owner).
-   Only then uncomment the HSTS line in `/etc/nginx/sites-available/genesis` and reload Nginx.
-8. **Rollback:** restore `/etc/genesis/genesis.env.bak-<date>`, disable the Nginx site
-   (`sudo rm /etc/nginx/sites-enabled/genesis && sudo nginx -t && sudo systemctl reload nginx`),
-   restart `genesis-api genesis-worker`, and confirm `http://<SERVER_IP>:8090/api/v1/health`
-   returns `status=ok`.
+6. **Rollback (only if an environment change breaks the API):** restore
+   `/etc/genesis/genesis.env.bak-<date>`, `sudo systemctl restart genesis-api genesis-worker`,
+   and verify `https://genesis-gcg.duckdns.org/api/v1/health` again. Caddy configuration itself
+   needs no change for application rollbacks.
+7. **Owner admin console:** initialize it once with
+   `cd /opt/genesis/backend && sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env init`
+   and open `https://genesis-gcg.duckdns.org/admin`. See [ADMIN_CONSOLE.md](ADMIN_CONSOLE.md).
 
 ### 10.3 On-server security verification (read-only checks)
 
@@ -364,9 +370,25 @@ secrets. Note any deviation in the deployment record before opening access to ex
    `GENESIS_INTEGRATION_ENCRYPTION_KEY` if it is missing. Do not rotate that key while Drive
    connections exist; changing it makes encrypted tokens unreadable.
 
+## 10.5 Owner admin console and Production Readiness
+
+- Open `https://genesis-gcg.duckdns.org/admin`. It is separate from normal accounts and requires
+  a password plus TOTP (or a one-time recovery code).
+- First-time setup and recovery are server CLI commands:
+  ```bash
+  cd /opt/genesis/backend
+  sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env init
+  sudo -u genesis .venv/bin/python -m app.admin_cli --env-file /etc/genesis/genesis.env recover
+  ```
+- Full guide: [ADMIN_CONSOLE.md](ADMIN_CONSOLE.md).
+- The console includes **Production Readiness** with automatic checks, exact commands and setup
+  guides for Google Drive, SMTP, Caddy/HTTPS, workers/agents, backups and admin recovery. See
+  [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+- Do not run the `init` command twice; it refuses once the admin exists.
+
 ## 11. Desktop client
 
-The desktop app accepts `http://IP:8090` (default no-domain installation) and `https://...`.
+The desktop app accepts `https://genesis-gcg.duckdns.org` (recommended) and local URLs for development.
 See `docs/DESKTOP.md`.
 
 ## 12. Local development (SQLite only for tests/local)

@@ -9,7 +9,7 @@ def test_health_and_security_headers(client):
     assert response.json() == {
         "status": "ok",
         "service": "gcg-genesis-api",
-        "version": "0.9.0",
+        "version": "0.9.1",
         "database": "ok",
     }
     assert response.headers["x-content-type-options"] == "nosniff"

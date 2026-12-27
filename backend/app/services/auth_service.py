@@ -418,6 +418,14 @@ def login_user(
             message="Email or password is incorrect.",
         )
 
+    if user.suspended_at is not None:
+        login_throttle.record_failure(throttle_key)
+        raise AppError(
+            status_code=403,
+            code="account_suspended",
+            message="This account is suspended. Contact the administrator.",
+        )
+
     if email_verification_required(settings) and user.email_verified_at is None:
         raise AppError(
             status_code=403,
@@ -461,6 +469,8 @@ def resolve_session(db: Session, raw_token: str | None) -> tuple[User, UserSessi
         )
     )
     if session is None or session.expires_at <= utcnow():
+        return None
+    if session.user.suspended_at is not None:
         return None
     return session.user, session
 

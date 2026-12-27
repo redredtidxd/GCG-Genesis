@@ -7,7 +7,16 @@ contains **M1–M7: model initialization, Tokenizer Manager, Dataset Pipeline, r
 Engine, Checkpoint Manager, Worker System & Compute Orchestration, uNexus Importer, and GPU
 Watcher** on top of the Phase 1 foundation, the Phase 2 platform (**Model Studio**, **Dataset
 Manager**, shared platform services), and the learning center. The current version is
-**v0.9.0 — Usable Platform Release** (pre-1.0.0).
+**v0.9.1 — HTTPS, Owner Admin Console & Production Readiness** (pre-1.0.0).
+
+v0.9.1 runs Genesis over HTTPS at `https://genesis-gcg.duckdns.org` behind **Caddy** (Genesis
+does not use Nginx; reference config in `deploy/Caddyfile`). It adds a private owner admin
+console at `/admin` with an independent backend authentication system (admin password +
+mandatory TOTP + single-use recovery codes, initialized only from the server CLI), a
+**Production Readiness** section with real checks, exact commands and step-by-step setup guides,
+user suspension, administrative security audit events and database migration
+`0015_admin_console`. See [docs/ADMIN_CONSOLE.md](docs/ADMIN_CONSOLE.md) and
+[docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
 
 v0.9.0 completes the platform for real use: full accounts (registration, recovery,
 email verification, sessions, export/delete), browser/connected compute hardware and diagnostics,
@@ -73,7 +82,7 @@ monitoring-only and never starts training jobs.
 - **Standalone Compute Agent** - a small agent that runs on a computer you own without the full Genesis application or PostgreSQL. It pairs with a one-time, expiring pairing code, reports real CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime data, and runs only the owner-authorized isolated jobs that you send from Genesis. Full guide: [docs/COMPUTE_AGENT.md](docs/COMPUTE_AGENT.md).
 - **Workers page integration** - Add Worker wizard (identity, pairing code, device pairing, hardware verification), single-use pairing codes with regeneration, worker lifecycle controls, hardware compatibility checks, remote agent jobs with progress/results/cancellation, and a Download Official Agent panel with OS selector, requirements, install steps, version, release notes, and SHA-256 checksums. Raw worker tokens are never shown in the UI.
 - **Download Desktop App page (`/download`)** - Linked from the sidebar, Overview, Settings, Setup & System, GPU Watcher and Workers. Detects the visitor OS, offers only published Windows/Linux packages (clearly reporting macOS as unsupported), and explains what the agent shares, what it never accesses, and how to disconnect or revoke it. Installing is optional for browser-only users.
-- **Security hardening (2026-12-27 audit)** - Host hardware removed from `/training/capabilities` for regular users, arbitrary server `source_path` restricted to operators/configured root, WebSocket Origin validation, CSP for the served frontend, Docker forwarded-IP trust tightened, and `docs/SECURITY_AUDIT.md`, `docs/REDAI_WEB_INTEGRATION.md` (future design only, not implemented) and `deploy/nginx/genesis.conf.example` added.
+- **Security hardening (2026-12-27 audit)** - Host hardware removed from `/training/capabilities` for regular users, arbitrary server `source_path` restricted to operators/configured root, WebSocket Origin validation, CSP for the served frontend, Docker forwarded-IP trust tightened, and `docs/SECURITY_AUDIT.md` and `docs/REDAI_WEB_INTEGRATION.md` (future design only, not implemented) added. The reverse-proxy reference is `deploy/Caddyfile` (Caddy); Genesis does not use Nginx.
 - **Training Center integration** - compatibility checks for RAM, VRAM, PyTorch, and CUDA; only owner-assigned compatible workers can receive authorized remote jobs; nothing starts automatically.
 - **Verified updates** - the agent can check for updates, download the matching platform artifact, verify the release SHA-256 and artifact identity, and never execute an unverified update.
 - **Release automation** - `.github/workflows/agent-release.yml` builds Windows installer/portable ZIP and Linux `.deb`/tarball, smoke-tests binaries and packages, generates `SHA256SUMS.txt`, `agent-release-metadata.json`, and `RELEASE_NOTES.md`, and publishes a GitHub Release on `agent-v*` tags.

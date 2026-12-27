@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gcg-genesis-backend"
-version = "0.9.0"
+version = "0.9.1"
 description = "GCG Genesis API and control plane."
 requires-python = ">=3.11"
 dependencies = [

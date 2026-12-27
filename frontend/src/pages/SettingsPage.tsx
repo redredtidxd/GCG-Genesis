@@ -312,11 +312,11 @@ export function SettingsPage() {
               </div>
               <div className="flex items-start justify-between gap-6 py-3 first:pt-0 last:pb-0">
                 <dt className="text-[12px] text-faint">Instance</dt>
-                <dd className="text-right text-[12.5px] text-subtle">GCG Genesis · v0.9.0</dd>
+                <dd className="text-right text-[12.5px] text-subtle">GCG Genesis · v0.9.1</dd>
               </div>
               <div className="flex items-start justify-between gap-6 py-3 first:pt-0 last:pb-0">
                 <dt className="text-[12px] text-faint">Build phase</dt>
-                <dd className="text-right text-[12.5px] text-subtle">Usable Platform Release · v0.9.0</dd>
+                <dd className="text-right text-[12.5px] text-subtle">Usable Platform Release · v0.9.1</dd>
               </div>
               <div className="flex items-start justify-between gap-6 py-3 first:pt-0 last:pb-0">
                 <dt className="text-[12px] text-faint">Access</dt>

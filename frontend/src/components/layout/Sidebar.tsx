@@ -206,7 +206,7 @@ function SidebarContent({
         </div>
         <div className="mt-2.5 flex items-center justify-between font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
           <span>Usable Platform</span>
-          <span>v0.9.0</span>
+          <span>v0.9.1</span>
         </div>
       </div>
     </>

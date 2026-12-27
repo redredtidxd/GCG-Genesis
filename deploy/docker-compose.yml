@@ -1,4 +1,4 @@
-# GCG Genesis v0.9.0 stack: PostgreSQL + API/UI + worker. No domain or TLS required.
+# GCG Genesis v0.9.1 stack: PostgreSQL + API/UI + worker. No domain or TLS required.
 # The API serves the built web UI and the API on the published port (default 8090).
 #
 # Usage:

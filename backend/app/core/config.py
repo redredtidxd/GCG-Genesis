@@ -44,6 +44,17 @@ class Settings(BaseSettings):
     session_cookie_name: str = "gcg_session"
     session_ttl_hours: int = 24 * 7
     cookie_secure: bool = False
+
+    # Private owner admin console. Independent from workspace accounts.
+    admin_session_cookie_name: str = "gcg_admin_session"
+    admin_session_idle_minutes: int = Field(default=30, ge=5, le=240)
+    admin_session_ttl_hours: int = Field(default=8, ge=1, le=72)
+    admin_max_failed_attempts: int = Field(default=5, ge=3, le=20)
+    admin_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    # Fernet key protecting the admin TOTP secret at rest. Empty = sibling of artifact_root.
+    admin_key_file: str = ""
+    backup_dir: str = ""
+    readiness_live_checks: bool = True
     # Explicit opt-in for HTTP/IP deployments without a domain or TLS certificate.
     # Never enable this on an untrusted network: session cookies travel in clear text.
     allow_insecure_http: bool = False
@@ -142,6 +153,8 @@ class Settings(BaseSettings):
             self.database_url = f"sqlite:///{database_path}"
         if not self.artifact_root:
             self.artifact_root = (BACKEND_DIR / "data" / "artifacts").as_posix()
+        if not self.admin_key_file:
+            self.admin_key_file = (Path(self.artifact_root).parent / "admin.key").as_posix()
 
         self.allowed_origins = ",".join(_split_csv(self.allowed_origins))
         self.allowed_hosts = ",".join(item.strip() for item in self.allowed_hosts.split(",") if item.strip())

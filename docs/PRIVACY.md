@@ -1,4 +1,4 @@
-# Genesis v0.9.0 — Privacy and data handling
+# Genesis v0.9.1 — Privacy and data handling
 
 This document describes what GCG Genesis stores and sends. It is a technical
 description, not a legal opinion or a compliance certification.

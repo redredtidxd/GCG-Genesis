@@ -41,7 +41,7 @@ def test_public_status_and_health_do_not_leak_server_details(client):
     assert payload == {
         "status": "ok",
         "service": "gcg-genesis-api",
-        "version": "0.9.0",
+        "version": "0.9.1",
         "database": "ok",
     }
     assert "database_dialect" not in payload
@@ -52,7 +52,7 @@ def test_public_status_and_health_do_not_leak_server_details(client):
         "status": "ok",
         "available": True,
         "service": "gcg-genesis-api",
-        "version": "0.9.0",
+        "version": "0.9.1",
     }
 
 

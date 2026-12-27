@@ -11,6 +11,9 @@ import tempfile
 
 _TEST_ARTIFACT_ROOT = tempfile.mkdtemp(prefix="gcg-genesis-test-artifacts-")
 os.environ["GENESIS_ARTIFACT_ROOT"] = _TEST_ARTIFACT_ROOT
+_TEST_ADMIN_KEY = os.path.join(tempfile.mkdtemp(prefix="gcg-genesis-test-admin-"), "admin.key")
+os.environ["GENESIS_ADMIN_KEY_FILE"] = _TEST_ADMIN_KEY
+os.environ["GENESIS_READINESS_LIVE_CHECKS"] = "false"
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +26,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
 from app.services.auth_service import login_throttle, register_limiter, reset_limiter
+from app.services.admin_console_service import clear_admin_throttles
 from app.services.compute_service import heartbeat_throttle, pairing_limiter
 from app.worker.manager import (
     worker_auth_limiter,
@@ -76,6 +80,7 @@ def test_env():
     worker_auth_limiter.clear()
     worker_enroll_limiter.clear()
     worker_heartbeat_limiter.clear()
+    clear_admin_throttles()
 
     with TestClient(application) as client:
         yield SimpleNamespace(client=client, session_factory=testing_session)
@@ -89,6 +94,7 @@ def test_env():
     worker_auth_limiter.clear()
     worker_enroll_limiter.clear()
     worker_heartbeat_limiter.clear()
+    clear_admin_throttles()
     engine.dispose()
 
 

@@ -203,7 +203,7 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   echo "[4/9] Creando ${ENV_FILE} (PostgreSQL, HTTP por IP, sin dominio)"
   umask 027
   cat > "${ENV_FILE}" <<EOF
-# GCG Genesis v0.9.0 - generado por deploy/scripts/install.sh
+# GCG Genesis v0.9.1 - generado por deploy/scripts/install.sh
 GENESIS_ENVIRONMENT=production
 GENESIS_LOG_LEVEL=INFO
 GENESIS_PUBLIC_APP_URL=${PUBLIC_URL}
@@ -214,6 +214,9 @@ GENESIS_COOKIE_SECURE=false
 GENESIS_DATABASE_URL=postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
 GENESIS_AUTO_MIGRATE=false
 GENESIS_ARTIFACT_ROOT=${DATA_DIR}/artifacts
+GENESIS_BACKUP_DIR=/var/backups/genesis
+# Clave Fernet (0600) que cifra el secreto TOTP de la consola admin.
+GENESIS_ADMIN_KEY_FILE=${DATA_DIR}/admin.key
 GENESIS_FRONTEND_DIR=${APP_DIR}/frontend/dist
 GENESIS_EXPOSE_DOCS=false
 # Google Drive (OAuth 2.0, scope drive.file). Rellena client id/secret si usas Drive.
@@ -242,6 +245,12 @@ else
   if ! grep -q '^GENESIS_INTEGRATION_ENCRYPTION_KEY=' "${ENV_FILE}"; then
     printf 'GENESIS_INTEGRATION_ENCRYPTION_KEY=%s\n' "${INTEGRATION_KEY}" >> "${ENV_FILE}"
     echo "Añadida GENESIS_INTEGRATION_ENCRYPTION_KEY a ${ENV_FILE} (cifra tokens OAuth de Google Drive)."
+  fi
+  if ! grep -q '^GENESIS_ADMIN_KEY_FILE=' "${ENV_FILE}"; then
+    printf 'GENESIS_ADMIN_KEY_FILE=%s\n' "${DATA_DIR}/admin.key" >> "${ENV_FILE}"
+  fi
+  if ! grep -q '^GENESIS_BACKUP_DIR=' "${ENV_FILE}"; then
+    printf 'GENESIS_BACKUP_DIR=/var/backups/genesis\n' >> "${ENV_FILE}"
   fi
 fi
 
@@ -365,7 +374,7 @@ fi
 
 cat <<EOF
 
-Genesis v0.9.0 instalado y en marcha.
+Genesis v0.9.1 instalado y en marcha.
   URL pública:      ${PUBLIC_URL}
   API / salud:      ${PUBLIC_URL}/api/v1/health
   Carpeta:          ${APP_DIR}

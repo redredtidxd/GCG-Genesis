@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     admin,
+    admin_console,
     agent,
     auth,
     checkpoints,
@@ -31,6 +32,7 @@ from app.api.routes import (
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(admin.router)
+api_router.include_router(admin_console.router)
 api_router.include_router(agent.router)
 api_router.include_router(google_drive.router)
 api_router.include_router(imports.router)

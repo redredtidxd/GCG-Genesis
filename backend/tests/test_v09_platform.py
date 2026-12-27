@@ -264,7 +264,7 @@ def test_real_hardware_detection_and_diagnostics(client, owner):
     diagnostics = client.get(f"{API}/system/diagnostics")
     assert diagnostics.status_code == 200, diagnostics.text
     report = diagnostics.json()
-    assert report["version"] == "0.9.0"
+    assert report["version"] == "0.9.1"
     assert report["overall"] in {"ok", "warning", "error"}
     keys = {check["key"] for check in report["checks"]}
     assert {"database", "storage", "local_hardware", "workers", "compute", "email"} <= keys

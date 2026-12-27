@@ -10,6 +10,18 @@
 > `docs/SECURITY_AUDIT.md` for the repository secret audit and `docs/DEPLOYMENT.md` for HTTP/HTTPS
 > and Google Drive setup.
 
+
+> **v0.9.1 update (2026-12-27).** A private owner admin console is available at `/admin` with
+> independent backend authentication: Argon2id admin password, mandatory TOTP with replay
+> protection, 10 hashed single-use recovery codes, Fernet-encrypted TOTP secret in a 0600 key
+> file, separate `gcg_admin_session` cookie, CSRF, HTTPS enforcement, persistent lockout, idle
+> session expiry, session revocation and an append-only administrative audit log. Admin access
+> cannot be obtained with a normal workspace account. See `docs/ADMIN_CONSOLE.md`. Production runs
+> behind Caddy at `https://genesis-gcg.duckdns.org`; Genesis does not use Nginx. Production
+> Readiness diagnostics and setup guides are documented in `docs/PRODUCTION_READINESS.md`.
+> Workspace-user MFA, shared multi-process rate limiting, and real SMTP/Google Drive verification
+> remain pending.
+
 > **v0.9.0 update (2026-12-26).** Accounts now add open registration (configurable),
 > password recovery and email verification with one-time hashed tokens, SMTP delivery
 > (production rejects console mode), active-session listing/revocation, JSON data export,

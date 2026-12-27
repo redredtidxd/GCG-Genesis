@@ -1,4 +1,4 @@
-# Google Colab connection (v0.9.0)
+# Google Colab connection (v0.9.1)
 
 ## What is implemented
 

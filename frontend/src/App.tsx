@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 
 import { AppShell } from '@/components/layout/AppShell';
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { LogoMark } from '@/components/ui/Logo';
 import { useAuth } from '@/context/AuthContext';
 import { AuthPage } from '@/features/auth/AuthPage';
+import { AdminApp } from '@/features/admin/AdminApp';
 import { CheckpointsPage } from '@/pages/CheckpointsPage';
 import { ComputePage } from '@/pages/ComputePage';
 import { HelpCenterPage } from '@/pages/HelpCenterPage';
@@ -75,7 +76,7 @@ function BootErrorScreen({ message, onRetry }: { message: string; onRetry: () =>
   );
 }
 
-export default function App() {
+function UserApp() {
   const { status, bootError, retry } = useAuth();
 
   if (status === 'loading' && !bootError) {
@@ -122,4 +123,12 @@ export default function App() {
       </Route>
     </Routes>
   );
+}
+
+export default function App() {
+  const location = useLocation();
+  if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) {
+    return <AdminApp />;
+  }
+  return <UserApp />;
 }

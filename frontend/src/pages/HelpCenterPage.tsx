@@ -207,7 +207,7 @@ export function HelpCenterPage() {
       <PageHeader
         eyebrow="Help Center"
         title="Documentation and tutorials"
-        description="Every Genesis function has a guide: what it is, why it exists, prerequisites, options, steps, an example, expected results, and error fixes. Content matches this v0.9.0 build."
+        description="Every Genesis function has a guide: what it is, why it exists, prerequisites, options, steps, an example, expected results, and error fixes. Content matches this v0.9.1 build."
       />
 
       <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">

@@ -302,7 +302,7 @@ export function AuthPage() {
           <div className="mt-10 max-w-[440px] border-t border-line pt-6">
             <p className="flex items-center gap-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.15em] text-muted">
               <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
-              Usable platform release · v0.9.0
+              Usable platform release · v0.9.1
             </p>
             <ul className="mt-4 space-y-2.5">
               {PLATFORM_ITEMS.map((item) => (
@@ -317,7 +317,7 @@ export function AuthPage() {
 
         <div className="relative flex items-center justify-between gap-4 font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
           <span>© 2026 The GCG Company</span>
-          <span>v0.9.0</span>
+          <span>v0.9.1</span>
         </div>
       </aside>
 
@@ -548,7 +548,7 @@ export function AuthPage() {
 
         <div className="flex items-center justify-between gap-4 text-[10px] uppercase tracking-[0.12em] text-faint lg:hidden">
           <span>© 2026 The GCG Company</span>
-          <span className="font-mono">v0.9.0</span>
+          <span className="font-mono">v0.9.1</span>
         </div>
       </main>
     </div>
