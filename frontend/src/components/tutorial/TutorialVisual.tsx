@@ -10,6 +10,7 @@ import {
   KeyRound,
   Lock,
   Monitor,
+  MousePointerClick,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -581,7 +582,659 @@ function CompatibilityVisual() {
   );
 }
 
+interface AppPageSpec {
+  title: string;
+  crumb?: string;
+  action?: string;
+  fields?: string[];
+  panels: Array<{ title: string; rows?: string[]; chips?: string[] }>;
+  callouts: Array<[string, string]>;
+  note?: string;
+}
+
+const APP_PAGE_VISUALS: Partial<Record<TutorialVisualKey, AppPageSpec>> = {
+  'app-overview': {
+    title: 'Overview',
+    action: 'New project',
+    panels: [
+      {
+        title: 'Workspace counts',
+        chips: ['Projects', 'Models', 'Datasets', 'Active jobs', 'Compute', 'Checkpoints'],
+      },
+      { title: 'Recent projects', rows: ['uNexus v0.2 · active', 'Open Studio project · active'] },
+      { title: 'Compute and activity', rows: ['GPU Watcher environments', 'Active training jobs'] },
+    ],
+    callouts: [
+      ['Sidebar', 'Workspace, Develop, Operate, and Learn groups.'],
+      ['Overview stats', 'Real counts from stored platform data.'],
+      ['Context help', 'Links to the tutorial lessons for this page.'],
+    ],
+    note: 'The Overview is the home base; every stat comes from stored rows and reported hardware.',
+  },
+  'sidebar-navigation': {
+    title: 'Main navigation',
+    action: 'Guided Tutorial',
+    panels: [
+      {
+        title: 'Workspace and Develop',
+        rows: ['Overview · Projects', 'Model Studio · Dataset Manager · Tokenizers', 'Training Center · Import Manager · Google Drive · uNexus Project'],
+      },
+      {
+        title: 'Operate and Learn',
+        rows: ['Experiments · Evaluations · Checkpoints · Workers', 'Scheduler · GPU Watcher · Notifications · Setup & System', 'Guided Tutorial · Help Center'],
+      },
+    ],
+    callouts: [
+      ['Groups', 'Each sidebar label groups related pages.'],
+      ['Live status', 'Core API indicator shows browser-to-API reachability.'],
+      ['Account', 'Settings and Sign out live in the account menu.'],
+    ],
+  },
+  'projects-list': {
+    title: 'Projects',
+    action: 'New project',
+    panels: [
+      { title: 'uNexus v0.2', chips: ['active', 'pretraining', 'Open project'] },
+      { title: 'Studio research', chips: ['active', 'experimental', 'Open project'] },
+      { title: 'Archived project', chips: ['archived', 'Restore'] },
+    ],
+    callouts: [
+      ['Open project', 'Opens the project detail with its models and datasets.'],
+      ['New project', 'Always available from the page header.'],
+      ['Archive first', 'Delete is permanent and requires typing the identifier.'],
+    ],
+  },
+  'new-project-form': {
+    title: 'New project dialog',
+    action: 'Create project',
+    fields: ['Project name', 'Identifier', 'Objective', 'Description'],
+    panels: [
+      {
+        title: 'Form fields',
+        rows: [
+          'Name: uNexus v0.2',
+          'Identifier: unexus-v02',
+          'Objective: pretraining',
+          'Description (optional)',
+        ],
+      },
+    ],
+    callouts: [
+      ['Name', 'Free text, 2 to 80 characters.'],
+      ['Identifier', 'Lowercase letters, numbers, single hyphens. Permanent.'],
+      ['Objective', 'pretraining, fine tuning, continued pretraining, or experimental.'],
+    ],
+  },
+  'model-studio': {
+    title: 'Model Studio',
+    action: 'New model',
+    panels: [
+      { title: 'Models', chips: ['uNexus v0.2 · U-Series', 'uNexus baseline · U-Series'] },
+      { title: 'Model filters', rows: ['Search, project, series, status', 'Import config (genesis.model.v1)'] },
+    ],
+    callouts: [
+      ['New model', 'Registers a family inside a project.'],
+      ['Import config', 'Imports a genesis.model.v1 file safely.'],
+      ['Model rows', 'Open a model to manage its versions.'],
+    ],
+  },
+  'new-model-form': {
+    title: 'New model dialog',
+    action: 'Create model',
+    fields: ['Project', 'Model name', 'Identifier', 'Series', 'Description'],
+    panels: [
+      {
+        title: 'Registry fields',
+        rows: [
+          'Project: uNexus v0.2',
+          'Model name: uNexus v0.2',
+          'Identifier: unexus-v02',
+          'Series: U-Series',
+          'Description (optional)',
+        ],
+      },
+    ],
+    callouts: [
+      ['Project', 'Every model belongs to one project.'],
+      ['Identifier', 'Unique inside the project; used in URLs and exports.'],
+      ['Series', 'U-Series, D-Series, N-Series, or Custom label only.'],
+    ],
+  },
+  'new-version-form': {
+    title: 'New version dialog',
+    action: 'Register version',
+    fields: ['Version label', 'Hidden size', 'Layers', 'Attention heads', 'Feed-forward size', 'Context length', 'Tokenizer kind', 'Vocabulary size'],
+    panels: [
+      {
+        title: 'Architecture',
+        rows: [
+          'Version: v0.1',
+          'Layers / hidden size / heads',
+          'Context length: 2048',
+          'Positional encoding: RoPE',
+          'Normalization: RMSNorm · Activation: SwiGLU',
+        ],
+      },
+      { title: 'Parameter estimate', rows: ['Embeddings', 'Attention', 'Feed-forward', 'Output head'] },
+    ],
+    callouts: [
+      ['Version label', 'Immutable. Suggested from the newest version.'],
+      ['Architecture', 'Heads must divide hidden size evenly.'],
+      ['Register version', 'Stores the validated config and computes parameters.'],
+    ],
+    note: 'A version is never edited. Register a new version to change the architecture.',
+  },
+  'model-version-detail': {
+    title: 'Model detail · version',
+    action: 'Link tokenizer',
+    panels: [
+      { title: 'Version specification', rows: ['Architecture table', 'Parameter breakdown', 'Tokenizer metadata'] },
+      { title: 'Tokenizer panel', chips: ['Ready tokenizer v0.1', 'Link tokenizer / Change tokenizer'] },
+      { title: 'Actions', chips: ['Export JSON', 'Archive model'] },
+    ],
+    callouts: [
+      ['Versions', 'Immutable list with parameter counts.'],
+      ['Link tokenizer', 'Algorithm and actual vocabulary size must match.'],
+      ['Export', 'Downloads a genesis.model.v1 file.'],
+    ],
+  },
+  'new-dataset-form': {
+    title: 'New dataset dialog',
+    action: 'Create dataset',
+    fields: ['Project', 'Dataset name', 'Identifier', 'Description'],
+    panels: [
+      {
+        title: 'Collection fields',
+        rows: [
+          'Project: uNexus v0.2',
+          'Dataset name: uNexus pretraining corpus',
+          'Identifier: unexus-pretraining-corpus',
+          'Description (optional)',
+        ],
+      },
+    ],
+    callouts: [
+      ['Project', 'Datasets live inside one project.'],
+      ['Identifier', 'Lowercase slug, unique inside the project.'],
+      ['Create dataset', 'Then import the first immutable version.'],
+    ],
+  },
+  'import-dataset-form': {
+    title: 'Import dataset version',
+    action: 'Import version',
+    fields: ['Source file', 'Version label', 'Text field', 'Notes'],
+    panels: [
+      {
+        title: 'Supported input',
+        rows: [
+          'corpus.txt · UTF-8 · .txt .jsonl .ndjson .csv .json',
+          'Version: v0.1',
+          'Text field: text (CSV / JSON)',
+          'Limits: 25 MB per file, 50,000 records',
+        ],
+      },
+    ],
+    callouts: [
+      ['Source file', 'Stored unchanged by SHA-256; duplicates reuse the artifact.'],
+      ['Version label', 'Immutable version inside the dataset collection.'],
+      ['Import version', 'Parses real rows and reports empty, malformed, duplicate counts.'],
+    ],
+  },
+  'dataset-version-overview': {
+    title: 'Dataset version',
+    action: 'Import version',
+    panels: [
+      { title: 'Version stats', chips: ['Records', 'Unique', 'Duplicates', 'Empty rows', 'Malformed rows'] },
+      { title: 'Samples panel', rows: ['Search text', 'Filter by split', 'Only duplicates'] },
+      { title: 'Issues', rows: ['Up to 20 example malformed rows with line numbers'] },
+    ],
+    callouts: [
+      ['Stats', 'Counts come from real parsing and checks.'],
+      ['Samples', 'Read parsed records before training.'],
+      ['Issues', 'Fix the source and import a new version; old versions never change.'],
+    ],
+  },
+  'dataset-split': {
+    title: 'Dataset split panel',
+    action: 'Create split',
+    fields: ['Seed', 'Train %', 'Validation %', 'Test %'],
+    panels: [
+      {
+        title: 'Split settings',
+        rows: ['Seed: 42', 'Train %: 90 · Validation %: 5 · Test %: 5', 'Algorithm: sha256-bucket-v1'],
+      },
+      { title: 'Manifest', rows: ['Seed, ratios, source hash, counts per split'] },
+    ],
+    callouts: [
+      ['Ratios', 'Train + Validation + Test must equal 100.'],
+      ['Create split', 'Replaces the previous split for this version.'],
+      ['Duplicates excluded', 'Only unique records get a split.'],
+    ],
+  },
+  'tokenization-panel': {
+    title: 'Dataset tokenization',
+    action: 'Count tokens',
+    panels: [
+      { title: 'Token counting', rows: ['Choose ready tokenizer versions', 'Counts come from encoding stored records', 'Same dataset + tokenizer pair not repeated silently'] },
+      { title: 'Results', chips: ['Tokens per split', 'Tokens per document', 'Tokenizer version'] },
+    ],
+    callouts: [
+      ['Select tokenizers', 'Only ready versions from the same project.'],
+      ['Count tokens', 'Creates a real run; no estimate from characters.'],
+      ['History', 'Every count run stores its tokenizer and artifact checksum.'],
+    ],
+  },
+  'dataset-pipeline': {
+    title: 'Dataset pipeline',
+    action: 'Configure run',
+    panels: [
+      { title: 'Runs', chips: ['Completed', 'Running', 'Cancelled', 'Resume'] },
+      { title: 'Artifact', rows: ['Ready JSONL sequence artifact', 'Split counts: documents, sequences, real tokens, padded, truncated'] },
+    ],
+    callouts: [
+      ['Configure run', 'Choose tokenizer, sequence length, and policies.'],
+      ['Start pipeline', 'Queues a real background run over the immutable version.'],
+      ['Artifact', 'Training Center selects only completed artifacts.'],
+    ],
+    note: 'Original dataset records and splits are never modified by pipeline runs.',
+  },
+  'pipeline-config': {
+    title: 'Configure dataset pipeline',
+    action: 'Start pipeline',
+    fields: ['Tokenizer version', 'Batch size', 'Sequence length', 'Truncation', 'Padding', 'Packing', 'BOS/EOS/Pad'],
+    panels: [
+      {
+        title: 'Policies',
+        rows: [
+          'Tokenizer version: v0.1 · Batch size: 8',
+          'Deterministic shuffling · Shuffle seed: 42',
+          'Normalization · Duplicate policy · Split seed',
+          'Sequence length: 512 · Truncate / pad policy',
+          'Pack multiple documents · Document separator',
+        ],
+      },
+    ],
+    callouts: [
+      ['Tokenizer', 'Ready tokenizer from the same project.'],
+      ['Sequence length', 'Must fit the model context length.'],
+      ['Start pipeline', 'Creates a versioned artifact; resume from saved cursor when interrupted.'],
+    ],
+  },
+  tokenizers: {
+    title: 'Tokenizers',
+    action: 'Train tokenizer',
+    panels: [
+      { title: 'Tokenizer versions', chips: ['v0.1 · BPE · ready', 'v0.2 · WordPiece · queued', 'Import tokenizer'] },
+      { title: 'Inspector', rows: ['Algorithm and vocabulary sizes', 'Special tokens and normalization', 'Encode / decode sample with the stored artifact'] },
+    ],
+    callouts: [
+      ['Train tokenizer', 'Trains BPE, WordPiece, or Unigram on a dataset version.'],
+      ['Import tokenizer', 'Accepts a compatible Hugging Face tokenizer.json.'],
+      ['Inspector', 'Shows real token ids from the actual artifact.'],
+    ],
+  },
+  'train-tokenizer-form': {
+    title: 'Train tokenizer dialog',
+    action: 'Queue training',
+    fields: ['Project', 'Version label', 'Name', 'Identifier', 'Algorithm', 'Requested vocabulary size', 'Minimum token frequency', 'Dataset version'],
+    panels: [
+      {
+        title: 'Tokenizer job',
+        rows: [
+          'Algorithm: BPE · Vocabulary: 8000',
+          'Normalizer / Pre-tokenizer / Decoder',
+          'Special tokens · Language metadata',
+          'Dataset + version + split filter',
+          'Include duplicate records toggle',
+        ],
+      },
+    ],
+    callouts: [
+      ['Version label', 'Immutable tokenizer version.'],
+      ['Vocabulary size', 'Actual size is measured from the trained artifact.'],
+      ['Queue training', 'Background job; the tokenizer becomes ready on success.'],
+    ],
+  },
+  'training-center': {
+    title: 'Training Center',
+    action: 'New training job',
+    panels: [
+      { title: 'Jobs', chips: ['queued', 'preparing', 'running', 'validating', 'completed'] },
+      { title: 'Compatibility', rows: ['Owner-scoped workers', 'Min RAM / VRAM / PyTorch / verified CUDA', 'Reasons for incompatible workers'] },
+      { title: 'Job detail', rows: ['Real status, step, tokens, metrics, events', 'Start training on a compatible worker'] },
+    ],
+    callouts: [
+      ['New training job', 'Choose references, strategy, and configuration.'],
+      ['Start training', 'Explicit dispatch; queued jobs never self-start.'],
+      ['Live monitor', 'Metrics and events come from the executing worker.'],
+    ],
+  },
+  'new-training-job': {
+    title: 'New training job dialog',
+    action: 'Queue training job',
+    fields: ['Project / Model / Version', 'Dataset / Version / Artifact', 'Tokenizer version', 'Strategy', 'Optimizer / LR schedule', 'Learning rate', 'Micro-batch / Grad accumulation', 'Max steps', 'Device / Precision'],
+    panels: [
+      {
+        title: 'Sections',
+        rows: [
+          'References: model, artifact, tokenizer',
+          'Strategy: causal_lm or sft (training_type fixed)',
+          'Optimizer, LR schedule, warmup, weight decay, betas, seed',
+          'Validation / logging / checkpoint intervals, max runtime',
+          'Device auto/cpu/cuda · precision catalog values',
+        ],
+      },
+    ],
+    callouts: [
+      ['References', 'Only completed artifacts and ready tokenizers from the project.'],
+      ['Strategy', 'causal_lm → pretraining; sft → supervised_fine_tuning.'],
+      ['Queue training job', 'Validates and saves a queued job; nothing runs yet.'],
+    ],
+  },
+  'training-monitor': {
+    title: 'Training job monitor',
+    action: 'Start training',
+    panels: [
+      { title: 'Progress', chips: ['Status: running', 'Optimizer step', 'Tokens processed', 'Throughput'] },
+      { title: 'Metrics', rows: ['Training loss', 'Validation loss', 'Perplexity where measured', 'Validation / checkpoint events'] },
+      { title: 'Checkpoints', rows: ['Latest and best durable checkpoints', 'Inspect, verify, pin, resume'] },
+    ],
+    callouts: [
+      ['Refresh', 'Reload real job state and events.'],
+      ['Metrics', 'Missing metrics stay unavailable, never zero.'],
+      ['Cancel', 'Cooperative stop at a safe boundary.'],
+    ],
+  },
+  checkpoints: {
+    title: 'Checkpoints',
+    action: 'Verify',
+    panels: [
+      { title: 'Storage summary', chips: ['Durable checkpoints', 'Configured byte budget', 'Pinned count'] },
+      { title: 'Checkpoint list', rows: ['latest · full · step 2000 · verified', 'best · weights-only · step 2250', 'integrity / pinned badges'] },
+    ],
+    callouts: [
+      ['Verify', 'Re-checks stored file hashes and manifest.'],
+      ['Pin', 'Protects a checkpoint from retention and deletion.'],
+      ['Resume in Training', 'Creates a new queued job from verified state.'],
+    ],
+  },
+  'checkpoint-actions': {
+    title: 'Checkpoint detail',
+    action: 'Resume in Training',
+    panels: [
+      { title: 'Manifest', rows: ['Type: full or weights-only', 'Step, tokens, config hash', 'Files, sizes, SHA-256 hashes'] },
+      { title: 'Actions', chips: ['Verify', 'Pin / Unpin', 'Resume in Training', 'Delete (disabled when pinned or in use)'] },
+    ],
+    callouts: [
+      ['Full checkpoint', 'Weights + optimizer + scheduler + scaler + RNG + cursor.'],
+      ['Weights-only', 'Starts a new run at step 0 with fresh optimizer state.'],
+      ['Resume', 'Validates compatibility, then queues; press Start training.'],
+    ],
+  },
+  experiments: {
+    title: 'Experiments',
+    action: 'New experiment',
+    panels: [
+      { title: 'Experiments', chips: ['uNexus baseline sweep · active', 'Archived experiment'] },
+      { title: 'Experiment detail', rows: ['Linked training and evaluation runs', 'Attach an existing training run', 'Archive / Restore / Delete'] },
+    ],
+    callouts: [
+      ['New experiment', 'Choose project, unique name, description.'],
+      ['Attach run', 'Group real runs for comparison.'],
+      ['Archive', 'Keeps history while hiding active work.'],
+    ],
+  },
+  'experiment-compare': {
+    title: 'Experiment comparison',
+    action: 'Export',
+    panels: [
+      { title: 'Selected runs', chips: ['lr-3e-4', 'lr-1e-4'] },
+      { title: 'Configuration diff', rows: ['Learning rate', 'Strategy', 'Dataset artifact', 'Tokenizer', 'Validation interval'] },
+      { title: 'Metric history', rows: ['Validation loss per reported step', 'Perplexity where measured', 'Missing points remain gaps'] },
+    ],
+    callouts: [
+      ['Compare runs', 'Select two or more attached runs.'],
+      ['Read provenance', 'Different artifacts or tokenizers are not directly comparable.'],
+      ['Export', 'Exports stored metrics and configuration only.'],
+    ],
+  },
+  evaluations: {
+    title: 'Evaluations',
+    action: 'New evaluation',
+    panels: [
+      { title: 'Evaluation runs', chips: ['queued', 'running', 'completed', 'failed'] },
+      { title: 'Evaluation detail', rows: ['Source job, checkpoint or base weights', 'Split and bounds', 'Stored metrics and status'] },
+    ],
+    callouts: [
+      ['New evaluation', 'Pick a completed training job and a checkpoint.'],
+      ['Splits', 'Evaluate train, validation, or test from the job artifact.'],
+      ['Read-only', 'Does not modify training jobs or checkpoints.'],
+    ],
+  },
+  'new-evaluation': {
+    title: 'New evaluation dialog',
+    action: 'Queue evaluation',
+    fields: ['Source training job', 'Checkpoint', 'Evaluation name', 'Experiment', 'Split', 'Micro-batch size', 'Max sequences', 'Max runtime (minutes)'],
+    panels: [
+      {
+        title: 'Evaluation settings',
+        rows: [
+          'Source training job (completed)',
+          'Checkpoint or base model weights',
+          'Split: validation',
+          'Micro-batch size / max sequences / max runtime',
+          'CPU FP32 forward passes on a worker',
+        ],
+      },
+    ],
+    callouts: [
+      ['Source job', 'Provides project, model version, dataset, and artifact.'],
+      ['Checkpoint', 'Optional; omit to score base weights.'],
+      ['Queue evaluation', 'Runs on a worker and stores real metrics.'],
+    ],
+  },
+  scheduler: {
+    title: 'Scheduler',
+    action: 'Run scheduler pass',
+    panels: [
+      { title: 'Policy summary', chips: ['Online workers', 'Queued jobs', 'Active leases'] },
+      { title: 'Queue', rows: ['Job → eligible workers', 'Rejected workers with reasons', 'Worker evaluation details'] },
+    ],
+    callouts: [
+      ['Run scheduler pass', 'Recovers stale leases, reconciles reservations, assigns eligible jobs.'],
+      ['Reasons', 'Derived from reported capabilities and active reservations.'],
+      ['No automatic start', 'Start training stays an explicit action in Training Center.'],
+    ],
+  },
+  'import-manager': {
+    title: 'Import Manager',
+    action: 'Scan source and build preview',
+    fields: ['Project', 'Authorized source directory or ZIP archive', 'Original project identifier'],
+    panels: [
+      { title: 'Staged workflow', chips: ['Select source', 'Scan files', 'Confirm import', 'Execute import', 'Verify artifacts', 'Register resources'] },
+      { title: 'Preview and history', rows: ['Inventory, warnings, rejected entries', 'Architecture, tokenizer, datasets, weights, checkpoints', 'Historical runs marked source-reported'] },
+    ],
+    callouts: [
+      ['Scan source', 'Read-only inventory; rejects unsafe archives and paths.'],
+      ['Confirm and execute import', 'Requires explicit confirmation; never overwrites existing resources.'],
+      ['Verify artifacts', 'Re-checks imported artifacts after execution.'],
+    ],
+  },
+  'unexus-project': {
+    title: 'uNexus Project',
+    panels: [
+      { title: 'Identity and architecture', rows: ['Original identifier and source label', 'ON-U-001 verification and reported parameter count'] },
+      { title: 'Tokenizer, datasets, weights', rows: ['Linked project resources', 'Imported weights and checkpoints'] },
+      { title: 'Historical runs and provenance', rows: ['Source-reported runs, not executed by Genesis', 'Metrics, scan history, import record'] },
+    ],
+    callouts: [
+      ['Read-only', 'Links open the real Model Studio, Tokenizers, Datasets, or Checkpoints pages.'],
+      ['Provenance', 'Every value comes from stored import records.'],
+      ['Historical runs', 'Clearly labelled as not executed by Genesis.'],
+    ],
+  },
+  'google-drive': {
+    title: 'Google Drive',
+    action: 'Connect Google Drive',
+    fields: ['Search files', 'Kind filter', 'Target project'],
+    panels: [
+      { title: 'Explorer', rows: ['Folders and breadcrumbs', 'Files with format, size, modified date, import status', 'Import button on each file row'] },
+      { title: 'Recent Drive imports', rows: ['Stored resource, format, and any error', 'Imported model configs open in Model Studio'] },
+    ],
+    callouts: [
+      ['Connect', 'OAuth with drive.file scope and basic profile email.'],
+      ['Search and filter', 'Only authorized files selected or opened with Genesis.'],
+      ['Import', 'Stored in artifact store with SHA-256; genesis.model.v1 also registers a model.'],
+    ],
+  },
+  'gpu-watcher': {
+    title: 'GPU Watcher',
+    action: 'Add environment',
+    fields: ['Environment name', 'Provider'],
+    panels: [
+      { title: 'Environments', chips: ['Pending pairing', 'Connected', 'Disconnected', 'Revoked'] },
+      { title: 'Environment detail', rows: ['Hardware: GPU name, VRAM, utilization, status', 'Runtime and declared workload', 'Pending jobs eligibility', 'Events and pairing code'] },
+    ],
+    callouts: [
+      ['Add environment', 'Choose Google Colab, Local GPU, or Remote Linux server.'],
+      ['Pairing code', 'Single-use and expiring; copy before it disappears.'],
+      ['Revoke', 'Invalidates tokens and codes immediately.'],
+    ],
+    note: 'GPU Watcher agents only report monitoring data; they do not accept job commands.',
+  },
+  settings: {
+    title: 'Settings',
+    panels: [
+      { title: 'Profile and security', rows: ['Display name', 'Change password (12+ characters, signs out other sessions)', 'Active sessions'] },
+      { title: 'Workspace', rows: ['Resources and limits', 'Artifact storage use', 'Audit log', 'Data export and account deletion'] },
+    ],
+    callouts: [
+      ['Profile', 'Email is the sign-in identifier and cannot be changed here.'],
+      ['Resources', 'Storage use, artifact count, enforced upload and dataset limits.'],
+      ['Audit', 'Resource changes stay even after a resource is deleted.'],
+    ],
+  },
+  'system-page': {
+    title: 'Setup & System',
+    action: 'Run checks again',
+    panels: [
+      { title: 'Setup checklist', chips: ['Create project', 'Connect compute', 'Start training', 'Mark setup complete'] },
+      { title: 'Diagnostics checks', rows: ['Live platform checks with pass / warning / fail reasons', 'Hardware summary (admin and owner only)'] },
+    ],
+    callouts: [
+      ['Run checks again', 'Refreshes live diagnostics and hardware reports.'],
+      ['Mark setup complete', 'Available once required checks are done.'],
+      ['Access control', 'Admin-only host data is protected by the API, not just hidden.'],
+    ],
+  },
+  notifications: {
+    title: 'Notifications',
+    action: 'Mark all read',
+    panels: [
+      { title: 'Notification list', chips: ['All', 'Unread', 'GPU available', 'Job eligible', 'Hardware change'] },
+      { title: 'Preferences', rows: ['Choose which new events create notifications', 'Existing notifications keep their history'] },
+    ],
+    callouts: [
+      ['Refresh', 'Loads newly recorded events.'],
+      ['Mark all read', 'Clears unread state without deleting history.'],
+      ['Dedupe', 'Repeated heartbeats and retries never duplicate alerts.'],
+    ],
+  },
+  'help-center': {
+    title: 'Help Center',
+    action: 'Search guides, options, errors.',
+    fields: ['Search guides, options, errors.'],
+    panels: [
+      { title: 'Categories', chips: ['Getting started', 'Model development', 'Datasets', 'Training', 'Compute', 'Security'] },
+      { title: 'Articles', rows: ['Feature explanations', 'Field and option reference', 'Error messages and resolutions', 'Related tutorial links'] },
+    ],
+    callouts: [
+      ['Search', 'Find a feature name, option, or exact error code.'],
+      ['Open article', 'See what the field or error expects.'],
+      ['Tutorial link', 'Jump to the matching interactive lesson.'],
+    ],
+  },
+};
+
+function AppPageVisual({ spec }: { spec: AppPageSpec }) {
+  return (
+    <VisualFrame title={`${spec.title} page`} note={spec.note}>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface px-3 py-2">
+          <div className="min-w-0">
+            <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
+              {spec.crumb ? `GCG Genesis · ${spec.crumb}` : 'GCG Genesis'}
+            </p>
+            <p className="truncate text-[12px] font-semibold text-ink">{spec.title}</p>
+          </div>
+          {spec.action ? (
+            <span className="relative">
+              <MockChip tone="accent" highlight>
+                <MousePointerClick size={12} aria-hidden="true" />
+                {spec.action}
+              </MockChip>
+            </span>
+          ) : null}
+        </div>
+
+        {spec.fields && spec.fields.length > 0 ? (
+          <div className="rounded-md border border-line bg-surface p-3">
+            <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">Main controls</p>
+            <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              {spec.fields.map((field) => (
+                <div
+                  key={field}
+                  className="rounded border border-line bg-canvas px-2.5 py-1.5 text-[10.5px] text-subtle"
+                >
+                  {field}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {spec.panels.map((panel) => (
+            <div key={panel.title} className="rounded-md border border-line bg-surface p-3">
+              <p className="text-[11px] font-medium text-ink">{panel.title}</p>
+              {panel.chips && panel.chips.length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {panel.chips.map((chip) => (
+                    <MockChip key={chip}>{chip}</MockChip>
+                  ))}
+                </div>
+              ) : null}
+              {panel.rows && panel.rows.length > 0 ? (
+                <ul className="mt-2 space-y-1 text-[10.5px] leading-4 text-muted">
+                  {panel.rows.map((row) => (
+                    <li key={row} className="flex items-start gap-1.5">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-faint" aria-hidden="true" />
+                      <span>{row}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {spec.callouts.map(([title, body], index) => (
+            <Callout key={title} n={index + 1} title={title}>
+              {body}
+            </Callout>
+          ))}
+        </div>
+      </div>
+    </VisualFrame>
+  );
+}
+
 export function TutorialVisual({ visual }: { visual: TutorialVisualKey }) {
+  const appVisual = APP_PAGE_VISUALS[visual];
+  if (appVisual) {
+    return <AppPageVisual spec={appVisual} />;
+  }
   switch (visual) {
     case 'workers-overview':
       return <WorkersOverviewVisual />;

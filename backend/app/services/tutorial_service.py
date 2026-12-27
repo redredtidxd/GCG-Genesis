@@ -26,11 +26,14 @@ from app.schemas.tutorial import (
 # Available lessons mapped to the workspace requirement they verify, or None.
 LESSON_REQUIREMENTS: dict[str, str | None] = {
     # Getting started
+    "start-from-the-beginning": None,
     "what-is-gcg-genesis": None,
     "understanding-the-workspace": None,
     "creating-your-first-project": "project",
     "understanding-the-navigation": None,
     "account-and-workspace-settings": None,
+    "system-setup-and-diagnostics": None,
+    "help-center-and-troubleshooting": None,
     # Model development
     "what-is-a-model": None,
     "understanding-model-identifiers": None,
@@ -38,12 +41,23 @@ LESSON_REQUIREMENTS: dict[str, str | None] = {
     "understanding-model-architectures": None,
     "creating-and-managing-model-versions": "model_version",
     "understanding-model-series": None,
+    "model-tokenizer-links-and-readiness": "model_version",
     # Datasets
     "importing-datasets": "dataset_version",
     "understanding-dataset-samples": "dataset_version",
     "duplicates-and-malformed-records": "dataset_version",
     "train-validation-test-splits": "dataset_split",
     "tokenizers-and-token-counts": None,
+    "training-a-tokenizer": "dataset_version",
+    "dataset-pipeline-and-preparation": "dataset_version",
+    # Training (M4–M5)
+    "pretraining-from-scratch": None,
+    "continued-pretraining": None,
+    "supervised-fine-tuning": None,
+    "training-configurations": None,
+    "loss-validation-perplexity": None,
+    "checkpoints-and-training-recovery": None,
+    "understanding-gpu-requirements": None,
     # Compute (Genesis Compute Agent)
     "connect-your-computer-to-genesis": None,
     "worker-security-and-isolation": None,
@@ -64,25 +78,23 @@ LESSON_REQUIREMENTS: dict[str, str | None] = {
     "browsing-and-searching-google-drive": "google_drive",
     "importing-models-from-google-drive": "google_drive",
     "understanding-model-formats": None,
+    "import-manager-and-source-imports": "project",
+    "unexus-project-view": None,
+    # Operations
+    "scheduling-training-jobs": None,
+    "gpu-watcher-and-compute-environments": None,
+    "notifications-and-preferences": None,
+    # Experiments and checkpoints (M5–M6)
+    "creating-experiments": None,
+    "comparing-training-runs": None,
+    "latest-and-best-checkpoints": None,
+    "recovering-interrupted-training": None,
+    "evaluating-checkpoints-and-models": None,
 }
 
-PLANNED_LESSON_IDS = frozenset(
-    {
-        # Training (Phase 3)
-        "pretraining-from-scratch",
-        "continued-pretraining",
-        "supervised-fine-tuning",
-        "training-configurations",
-        "loss-validation-perplexity",
-        "checkpoints-and-training-recovery",
-        "understanding-gpu-requirements",
-        # Experiments and checkpoints (Phase 3)
-        "creating-experiments",
-        "comparing-training-runs",
-        "latest-and-best-checkpoints",
-        "recovering-interrupted-training",
-    }
-)
+# Every shipped tutorial lesson now describes a real, available feature.
+# New planned lessons must be added here until the feature exists in the app.
+PLANNED_LESSON_IDS: frozenset[str] = frozenset()
 
 LESSON_IDS = frozenset(LESSON_REQUIREMENTS) | PLANNED_LESSON_IDS
 

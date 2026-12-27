@@ -11,7 +11,9 @@ import {
   Database,
   FlaskConical,
   Lock,
+  MousePointerClick,
   Play,
+  Rocket,
   Search,
   SearchX,
   Sparkles,
@@ -80,6 +82,14 @@ function ListSkeleton() {
   );
 }
 
+function guidePracticeCount(lesson: TutorialLesson): { fields: number; clicks: number } {
+  if (!lesson.guide) return { fields: 0, clicks: 0 };
+  return {
+    fields: lesson.guide.reduce((total, step) => total + (step.inputs?.length ?? 0), 0),
+    clicks: lesson.guide.reduce((total, step) => total + (step.clickTarget ? 1 : 0), 0),
+  };
+}
+
 function LessonCard({
   lesson,
   completed,
@@ -92,6 +102,8 @@ function LessonCard({
   const category = getTutorialCategory(lesson.category);
   const planned = lesson.status === 'planned';
   const locked = !planned && Boolean(lesson.requirement) && !requirementMet;
+  const practice = guidePracticeCount(lesson);
+  const interactive = !planned && (Boolean(lesson.guide?.length) || lesson.sections.length > 0);
 
   return (
     <Link
@@ -108,10 +120,27 @@ function LessonCard({
         ) : locked ? (
           <Badge tone="warning">Requirement</Badge>
         ) : null}
-        {lesson.guide && lesson.guide.length > 0 ? (
+        {lesson.onboarding ? (
+          <Badge tone="accent">
+            <Rocket size={10} aria-hidden="true" />
+            Start here
+          </Badge>
+        ) : null}
+        {interactive ? (
           <Badge tone="accent">
             <Play size={10} aria-hidden="true" />
             Interactive
+          </Badge>
+        ) : null}
+        {practice.fields > 0 ? (
+          <Badge tone="success">
+            <MousePointerClick size={10} aria-hidden="true" />
+            {practice.fields} practice {practice.fields === 1 ? 'field' : 'fields'}
+          </Badge>
+        ) : practice.clicks > 0 ? (
+          <Badge tone="outline">
+            <MousePointerClick size={10} aria-hidden="true" />
+            Click targets
           </Badge>
         ) : null}
         {completed && !planned ? (
@@ -268,6 +297,13 @@ export function TutorialPage() {
     return firstRequirementLesson ?? TUTORIAL_LESSONS[0];
   }, [completedIds, progress]);
 
+  const onboardingLesson = useMemo(
+    () => TUTORIAL_LESSONS.find((lesson) => lesson.onboarding),
+    [],
+  );
+  const onboardingPractice = onboardingLesson ? guidePracticeCount(onboardingLesson) : null;
+  const onboardingGuideSteps = onboardingLesson?.guide?.length ?? 0;
+  const onboardingCompleted = Boolean(onboardingLesson && completedIds.has(onboardingLesson.id));
   const groupedByCategory = categoryFilter === 'all';
 
   return (
@@ -275,14 +311,22 @@ export function TutorialPage() {
       <PageHeader
         eyebrow="Learn"
         title="Tutorial"
-        description="Practical lessons for GCG Genesis, from the first project to real model training. Lessons marked Planned describe features that are not enabled in this build."
+        description="Practical interactive lessons for GCG Genesis, from the first project to a trained, checkpointed, and evaluated model. Every lesson includes a step-by-step guide, practice fields, and click targets."
         actions={
-          nextLesson ? (
+          availableCompleted === 0 && onboardingLesson ? (
+            <Link
+              to={`/tutorial/${onboardingLesson.id}?guide=1`}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-medium text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+            >
+              <Rocket size={14} aria-hidden="true" />
+              Start from the beginning
+            </Link>
+          ) : nextLesson ? (
             <Link
               to={`/tutorial/${nextLesson.id}`}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-medium text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
             >
-              {availableCompleted === 0 ? 'Start learning' : 'Continue learning'}
+              Continue learning
               <ArrowRight size={14} aria-hidden="true" />
             </Link>
           ) : undefined
@@ -297,6 +341,88 @@ export function TutorialPage() {
         />
       ) : (
         <>
+          {onboardingLesson ? (
+            <section
+              className="panel relative overflow-hidden border-accent/40 bg-gradient-to-br from-accent-soft/45 via-surface to-surface p-5 sm:p-6"
+              aria-labelledby="onboarding-tutorial-heading"
+            >
+              <div
+                className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-accent/10 blur-3xl"
+                aria-hidden="true"
+              />
+              <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex items-start gap-4">
+                  <span className="tutorial-pulse-ring flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-accent/50 bg-accent-soft text-accent-bright">
+                    <Rocket size={22} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="accent">
+                        <Sparkles size={11} aria-hidden="true" />
+                        Onboarding · start here
+                      </Badge>
+                      {onboardingCompleted ? (
+                        <Badge tone="success">
+                          <Check size={11} aria-hidden="true" />
+                          Completed
+                        </Badge>
+                      ) : (
+                        <Badge tone="outline">From zero to trained model</Badge>
+                      )}
+                    </div>
+                    <h2
+                      id="onboarding-tutorial-heading"
+                      className="mt-2 text-[18px] font-semibold leading-6 tracking-[-0.015em] text-ink"
+                    >
+                      Start from the beginning
+                    </h2>
+                    <p className="mt-1.5 max-w-3xl text-[13px] leading-5 text-muted">
+                      {onboardingLesson.summary}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Play size={11} aria-hidden="true" />
+                        {onboardingGuideSteps} guided steps
+                      </span>
+                      {onboardingPractice && onboardingPractice.fields > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 text-success-bright">
+                          <MousePointerClick size={11} aria-hidden="true" />
+                          {onboardingPractice.fields} validated practice fields
+                        </span>
+                      ) : null}
+                      {onboardingPractice && onboardingPractice.clicks > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 text-accent-bright">
+                          <MousePointerClick size={11} aria-hidden="true" />
+                          {onboardingPractice.clicks} pulsing click targets
+                        </span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock size={11} aria-hidden="true" />
+                        {estimateReadingMinutes(onboardingLesson)} min read
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
+                  <Link
+                    to={`/tutorial/${onboardingLesson.id}?guide=1`}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  >
+                    <Play size={14} aria-hidden="true" />
+                    {onboardingCompleted ? 'Replay from the beginning' : 'Start from the beginning'}
+                  </Link>
+                  <Link
+                    to={`/tutorial/${onboardingLesson.id}`}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-4 text-[13px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay"
+                  >
+                    Read the lesson
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
           <section className="panel grid md:grid-cols-[232px_minmax(0,1fr)]" aria-labelledby="tutorial-progress-heading">
             <div className="border-b border-line p-5 md:border-b-0 md:border-r">
               <h2 id="tutorial-progress-heading" className="text-[13px] font-medium text-ink">
@@ -336,8 +462,9 @@ export function TutorialPage() {
                     />
                   </div>
                   <p className="mt-3 text-[11.5px] leading-5 text-faint">
-                    {PLANNED_LESSON_COUNT} planned lessons stay locked until their feature exists
-                    in Genesis. They never count as completed.
+                    {PLANNED_LESSON_COUNT > 0
+                      ? `${PLANNED_LESSON_COUNT} planned lessons stay locked until their feature exists in Genesis. They never count as completed.`
+                      : `${AVAILABLE_LESSON_COUNT} lessons cover every major page in this build, each with an interactive step-by-step guide.`}
                   </p>
                 </>
               )}
@@ -353,7 +480,7 @@ export function TutorialPage() {
                 <Sparkles size={18} aria-hidden="true" />
               </span>
               <div>
-                <p className="eyebrow">Featured interactive tutorial</p>
+                <p className="eyebrow">Featured deep-dive guide</p>
                 <h2
                   id="featured-guide-heading"
                   className="mt-1 text-[15px] font-semibold tracking-[-0.01em] text-ink"
@@ -383,8 +510,8 @@ export function TutorialPage() {
                   Beginner learning path
                 </h2>
                 <p className="mt-1 text-[12px] leading-5 text-muted">
-                  {LEARNING_PATH.length} steps from an empty workspace to preserved checkpoints.
-                  Steps after the current build are marked Planned.
+                  {LEARNING_PATH.length} steps from an empty workspace to a trained, checkpointed,
+                  and evaluated model. Practical steps unlock as the real workspace state is created.
                 </p>
               </div>
               <Badge tone="outline" className="h-6 self-start sm:self-auto">
@@ -518,7 +645,9 @@ export function TutorialPage() {
                       [
                         { value: 'all', label: 'All' },
                         { value: 'available', label: 'Available' },
-                        { value: 'planned', label: 'Planned' },
+                        ...(PLANNED_LESSON_COUNT > 0
+                          ? [{ value: 'planned' as const, label: 'Planned' }]
+                          : []),
                       ] as Array<{ value: StatusFilter; label: string }>
                     ).map((filter) => (
                       <button

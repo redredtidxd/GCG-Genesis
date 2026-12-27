@@ -62,6 +62,12 @@ monitoring-only and never starts training jobs.
 
 ## What works in this build
 
+### Interactive tutorial and onboarding overhaul
+
+- **56 available lessons** across every major page of the app, with all previously planned training, checkpoint, experiment, evaluation, tokenizer, pipeline, import, and help lessons now describing real implemented features.
+- **Start from the beginning** onboarding with a Tutorial hero, Overview header action and first-run banner, and sidebar shortcut: walks from creating a project and model version through dataset splits, tokenizer training and linking, pipeline artifacts, connecting Genesis Compute Agent, queueing and starting training, checkpoints, evaluations, experiments, scheduling, imports, Drive, and monitoring.
+- **Interactive guides on every lesson** with validated practice text fields (`Use example`, hints, error and success states), pulsing click targets naming the exact button and location with a direct link and `I clicked it` confirmation, step-jump buttons and selector, progress bar, and page visuals with highlighted targets and numbered callouts.
+
 ### M5.1 - Genesis Compute Agent (v1.0.0)
 
 - **Standalone Compute Agent** - a small agent that runs on a computer you own without the full Genesis application or PostgreSQL. It pairs with a one-time, expiring pairing code, reports real CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime data, and runs only the owner-authorized isolated jobs that you send from Genesis. Full guide: [docs/COMPUTE_AGENT.md](docs/COMPUTE_AGENT.md).
@@ -593,27 +599,40 @@ safe component files inside the same authorized source:
 
 ### Tutorial
 
-- Permanent **Tutorial** section in the main navigation with 32 lessons: 21 available lessons for
-  implemented features (including the five GPU Watcher lessons) and 11 lessons marked **Planned**
-  for future Phase 3 and Phase 5 features.
-- Six categories (Getting Started, Model Development, Datasets, Training, Compute, Experiments &
-  Checkpoints), search across titles, summaries, keywords, and lesson text, and filters for
-  category, difficulty (Beginner, Intermediate, Advanced), and status.
-- Estimated reading time, step-by-step sections, previous and next lesson links, and links that
-  open the matching Genesis section.
-- **Beginner learning path** with ten steps from the first project to preserved checkpoints.
-  Steps for planned features stay locked.
+- Permanent **Tutorial** section in the main navigation with **56 available lessons** across
+  seven categories (Getting Started, Model Development, Datasets, Training, Compute,
+  Integrations, Experiments & Checkpoints) covering every major page in the app. Training,
+  checkpoint, experiment, evaluation, pipeline, tokenizer, import, monitoring, and help lessons
+  all describe real implemented features; no lessons remain planned.
+- **Start from the beginning** onboarding: a prominent hero on the Tutorial page, an Overview
+  header action and first-run banner, and a permanent sidebar shortcut open a full guided
+  onboarding that builds a model from zero step by step (project, model, versions, dataset,
+  splits, tokenizer, tokenizer link, pipeline artifact, Genesis Compute Agent, training job,
+  checkpoints, evaluations, experiments, Scheduler, import tools, Drive, monitoring, and setup).
+- **Interactive guided mode on every lesson** with step-jump buttons, a step selector, progress
+  bar, previous/next navigation, visual page maps with highlighted targets and numbered
+  callouts, and validated practice text/textarea fields with hints, `Use example` helpers,
+  error/success feedback, and optional fields.
+- **Pulsing click targets** on guided steps name the exact button, where it lives, a direct route
+  link, a note, and an `I clicked it` confirmation so users can see exactly where to press in the
+  app.
+- Search across titles, summaries, keywords, and lesson text, plus filters for category,
+  difficulty (Beginner, Intermediate, Advanced), and status. Estimated reading time, step-by-step
+  sections, previous and next lesson links, and links that open the matching Genesis section.
+- **Beginner learning path** with 16 practical steps from onboarding to preserved checkpoints,
+  evaluations, scheduling, and Google Drive model import. Requirement steps unlock as real
+  workspace state is created.
 - **Saved progress** in the database per workspace owner (`GET/PUT /api/v1/tutorial/progress`).
   Practical lessons complete only when real workspace state meets their requirement. Manual
-  lessons are marked complete or incomplete by the user. Planned lessons can never be marked
-  complete.
+  lessons are marked complete or incomplete by the user.
 - **Contextual help links** on Overview, Projects, project detail, Model Studio, model detail,
   Dataset Manager, dataset detail, Tokenizers, tokenizer detail, GPU Watcher, Notifications,
-  Settings, and planned module pages.
+  Settings, and other module pages.
 - Lesson definitions: **U-Series** are original models developed from scratch; **D-Series** are
   models derived from existing models and adapted for GCG; **N-Series** are Nexus supermodels
   that combine or orchestrate multiple existing models. Compute lessons describe the implemented
-  monitoring flow and state that Colab is user-initiated and never automated.
+  monitoring flow and state that Colab and GPU Watcher are user-initiated, monitoring-only, and
+  never start jobs automatically.
 
 ### Shared platform services
 
@@ -1189,10 +1208,12 @@ Set `VITE_API_PROXY_TARGET` before starting the Vite dev server if the API runs 
   `POST /notifications/{id}/read`, and `POST /notifications/read-all`.
 - **Tutorial progress contract.** Only owner-scoped rows in `tutorial_progress` are stored;
   lesson content is static frontend data. `PUT /api/v1/tutorial/progress/{lesson_id}` accepts a
-  strict boolean `completed`. Planned lessons return 409 `tutorial_lesson_planned`, unknown
-  lessons return 404 `tutorial_lesson_not_found`, and requirement lessons return 409
-  `tutorial_requirement_not_met` until real workspace rows satisfy the requirement. GPU Watcher
-  lessons are available; training and checkpoint lessons remain planned.
+  strict boolean `completed`. Unknown lessons return 404 `tutorial_lesson_not_found`, and
+  requirement lessons return 409 `tutorial_requirement_not_met` until real workspace rows
+  satisfy the requirement. All 56 shipped lessons are available, including the onboarding
+  lesson, training, checkpoints, experiments, evaluations, pipeline, tokenizer, and import
+  lessons. The server keeps a `PLANNED_LESSON_IDS` set (currently empty) that returns 409
+  `tutorial_lesson_planned` for any future lesson whose feature is not yet available.
 - **Training config contract (Phase 3, M0; extended in M4).** `TrainingConfig` rejects unknown
   fields, validates bounds and schedule rules, finite numeric values, and checks sequence length
   against the selected model context length (`training_config_invalid`). M4 adds `device`,

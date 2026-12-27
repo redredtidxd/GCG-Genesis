@@ -1,5 +1,25 @@
 # Changelog
 
+## Interactive tutorial and onboarding overhaul (2026-12-27)
+
+### Start-from-the-beginning onboarding
+- New **Start from the beginning** onboarding lesson with a prominent entry point on the Tutorial page, an onboarding card in the Overview header and first-run banner, and a permanent sidebar shortcut.
+- The onboarding guide walks from an empty workspace to a real result: Overview and navigation, project creation, model registration, immutable architecture versions, dataset creation and version import, samples and splits, tokenizer training, tokenizer linking, dataset pipeline artifacts, connecting a computer with Genesis Compute Agent, queueing and starting training, checkpoints and resume, evaluations and experiments, Scheduler, Import Manager, uNexus, Google Drive, GPU Watcher, Notifications, Setup & System, Settings, and Help Center.
+
+### More lessons and fully interactive catalog
+- Tutorial catalog expanded to **56 available lessons** across seven categories. Every previously planned lesson (training strategies, configurations, metrics, checkpoints, recovery, experiments, run comparison, latest/best checkpoints) is now available and describes the real implemented features; `PLANNED_LESSON_IDS` is empty and the API still rejects newly planned lesson ids with 409 if any are added later.
+- New lessons for dataset pipeline preparation, tokenizer training and import, model-tokenizer links and readiness, Scheduler passes, Evaluations, Import Manager and read-only source imports, the uNexus project view, GPU Watcher environments, Notifications and preferences, Setup & System diagnostics, and Help Center troubleshooting.
+- Every lesson now ships with a guided interactive mode; core lessons received custom guides with validated practice fields and click targets.
+
+### Interactive guide improvements
+- Practice text and textarea fields with regex validation, hints, error and success feedback, optional fields, `Use example` helpers, and keyboard-accessible labels.
+- Pulsing click-target panel per step naming the exact button, where to find it, a direct route link, a note, and an `I clicked it` confirmation.
+- Step jump buttons with done indicators and direct step selector, progress bar, visited-step count, previous/next navigation, and per-lesson guide reset.
+- `?guide=1` opens a lesson straight into the interactive guide; onboarding lessons open the guide by default.
+- New in-app page visuals with highlighted target chips and numbered callouts for every major page, while retaining all existing Compute Agent visuals.
+- Tutorial page shows an onboarding hero with guide step and practice-field counts, automatic Interactive badges, practice-field counts, and an updated learning path with 16 practical steps.
+- Backend progress contract updated with all new lesson requirements; tests cover converted planned lessons, the onboarding lesson, and requirement-backed lessons.
+
 ## M5.1 - Genesis Compute Agent (2026-12-27)
 
 ### Standalone Compute Agent

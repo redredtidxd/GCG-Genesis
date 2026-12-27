@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,7 +11,9 @@ import {
   Clock,
   ExternalLink,
   Lock,
+  MousePointerClick,
   Play,
+  Rocket,
   Sparkles,
 } from 'lucide-react';
 
@@ -120,13 +122,26 @@ export function TutorialLessonPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const wantsGuide = searchParams.get('guide') === '1';
   const [guideOpen, setGuideOpen] = useState(false);
   const syncingRef = useRef(false);
   const guideSteps = useMemo(() => (lesson ? buildGuideSteps(lesson) : []), [lesson]);
+  const guidePractice = useMemo(
+    () => ({
+      fields: guideSteps.reduce((total, step) => total + (step.inputs?.length ?? 0), 0),
+      clicks: guideSteps.reduce((total, step) => total + (step.clickTarget ? 1 : 0), 0),
+    }),
+    [guideSteps],
+  );
 
   useEffect(() => {
+    if (lesson && lesson.status === 'available' && (wantsGuide || lesson.onboarding)) {
+      setGuideOpen(true);
+      return;
+    }
     setGuideOpen(false);
-  }, [lesson?.id]);
+  }, [lesson, wantsGuide]);
 
   useEffect(() => {
     if (!lesson) {
@@ -225,7 +240,7 @@ export function TutorialLessonPage() {
           <EmptyState
             icon={BookOpen}
             title="Lesson not found"
-            description="This tutorial lesson does not exist. Browse the Tutorial to find available and planned lessons."
+            description="This tutorial lesson does not exist. Browse the Tutorial to find a lesson and its interactive guide."
             action={
               <Link
                 to="/tutorial"
@@ -282,6 +297,12 @@ export function TutorialLessonPage() {
                 <Clock size={13} aria-hidden="true" />
                 {estimateReadingMinutes(lesson)} min read
               </span>
+              {lesson.onboarding ? (
+                <Badge tone="accent">
+                  <Rocket size={10} aria-hidden="true" />
+                  Start here
+                </Badge>
+              ) : null}
               {planned ? (
                 <Badge tone="outline">Planned · Phase {lesson.phase}</Badge>
               ) : completed ? (
@@ -296,6 +317,12 @@ export function TutorialLessonPage() {
                 <Badge tone="outline">
                   <Play size={10} aria-hidden="true" />
                   Interactive guide
+                </Badge>
+              ) : null}
+              {!planned && guidePractice.fields > 0 ? (
+                <Badge tone="success">
+                  <MousePointerClick size={10} aria-hidden="true" />
+                  {guidePractice.fields} practice {guidePractice.fields === 1 ? 'field' : 'fields'}
                 </Badge>
               ) : null}
             </div>
@@ -336,20 +363,37 @@ export function TutorialLessonPage() {
                         </span>
                         <div>
                           <p className="text-[13px] font-medium text-ink">
-                            Interactive guided mode
+                            {lesson.onboarding
+                              ? 'Interactive onboarding: build your first model'
+                              : 'Interactive guided mode'}
                           </p>
                           <p className="mt-0.5 max-w-xl text-[12px] leading-5 text-muted">
-                            Step through the lesson with arrows, visual guides, and short text
-                            blocks. Jump to any step at any time.
+                            Step through the lesson with validated practice fields, pulsing click
+                            targets that show exactly what to press in the app, visual maps, and
+                            short text blocks. Jump to any step at any time.
                           </p>
-                          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
-                            {guideSteps.length} guided {guideSteps.length === 1 ? 'step' : 'steps'}
+                          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
+                            <span>
+                              {guideSteps.length} guided {guideSteps.length === 1 ? 'step' : 'steps'}
+                            </span>
+                            {guidePractice.fields > 0 ? (
+                              <span className="text-success-bright">
+                                {guidePractice.fields} practice{' '}
+                                {guidePractice.fields === 1 ? 'field' : 'fields'}
+                              </span>
+                            ) : null}
+                            {guidePractice.clicks > 0 ? (
+                              <span className="text-accent-bright">
+                                {guidePractice.clicks} click{' '}
+                                {guidePractice.clicks === 1 ? 'target' : 'targets'}
+                              </span>
+                            ) : null}
                           </p>
                         </div>
                       </div>
                       <Button onClick={() => setGuideOpen(true)} className="shrink-0">
                         <Play size={14} aria-hidden="true" />
-                        Start interactive guide
+                        {lesson.onboarding ? 'Start guided onboarding' : 'Start interactive guide'}
                       </Button>
                     </section>
                   ) : null}

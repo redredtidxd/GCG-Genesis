@@ -151,8 +151,11 @@ The review combined manual code review with dynamic checks:
   the API.
 - The training configuration contract (`app/engine/config.py`) is pure Pydantic validation. It is
   not imported by API routes, loads no code, has no PyTorch dependency, and cannot start work.
-- The eleven remaining planned tutorial lessons describe future features and never report them
-  as available. The five GPU Watcher lessons describe only the implemented monitoring flow.
+- All 56 shipped tutorial lessons are available and describe implemented features only. The
+  server keeps a `PLANNED_LESSON_IDS` set (currently empty) so any future lesson for an
+  unimplemented feature can be locked with 409 `tutorial_lesson_planned`. GPU Watcher lessons
+  describe only the monitoring flow and state that jobs run through Workers with Genesis
+  Compute Agent.
 
 ### Model initialization (Phase 3, M1)
 

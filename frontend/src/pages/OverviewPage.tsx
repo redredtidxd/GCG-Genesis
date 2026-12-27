@@ -12,6 +12,7 @@ import {
   FolderPlus,
   HardDriveDownload,
   Plus,
+  Rocket,
   Server,
   type LucideIcon,
 } from 'lucide-react';
@@ -371,15 +372,29 @@ export function OverviewPage() {
         title="Overview"
         description="The current state of this GCG Genesis workspace. Every count, job, experiment, checkpoint, and GPU comes from stored platform data."
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus size={15} aria-hidden="true" />
-            New project
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/tutorial/start-from-the-beginning?guide=1"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-accent/45 bg-accent-soft px-3.5 text-[13px] font-medium text-accent-bright transition-colors hover:border-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+            >
+              <Rocket size={14} aria-hidden="true" />
+              Start from the beginning
+            </Link>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus size={15} aria-hidden="true" />
+              New project
+            </Button>
+          </div>
         }
       />
 
       <ContextHelp
-        lessonIds={['what-is-gcg-genesis', 'understanding-the-workspace', 'understanding-the-navigation']}
+        lessonIds={[
+          'start-from-the-beginning',
+          'what-is-gcg-genesis',
+          'understanding-the-workspace',
+          'understanding-the-navigation',
+        ]}
       />
 
       {error && !data ? (
@@ -392,6 +407,42 @@ export function OverviewPage() {
         <OverviewSkeleton />
       ) : data ? (
         <div className="space-y-4">
+          {data.counts.projects_total === 0 ? (
+            <section
+              aria-labelledby="overview-onboarding-heading"
+              className="panel flex flex-col gap-4 border-accent/35 bg-accent-soft/20 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-accent/40 bg-accent-soft text-accent-bright">
+                  <Rocket size={17} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-accent-bright">
+                    New to Genesis?
+                  </p>
+                  <h2
+                    id="overview-onboarding-heading"
+                    className="mt-0.5 text-[14px] font-semibold text-ink"
+                  >
+                    Build your first model from scratch
+                  </h2>
+                  <p className="mt-1 max-w-2xl text-[12.5px] leading-5 text-muted">
+                    The guided onboarding walks through every page: create a project, register a
+                    model and version, prepare a dataset and tokenizer, connect your computer, train,
+                    checkpoint, and evaluate. Each step shows what to click and validates practice
+                    inputs as you go.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/tutorial/start-from-the-beginning?guide=1"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+              >
+                <Rocket size={14} aria-hidden="true" />
+                Start tutorial from the beginning
+              </Link>
+            </section>
+          ) : null}
           <section aria-label="Workspace summary" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <StatCard
               label="Projects"

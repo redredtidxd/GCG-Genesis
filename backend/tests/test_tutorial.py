@@ -153,23 +153,7 @@ def test_requirement_lessons_require_real_workspace_state(client, owner):
     ]
 
 
-def test_planned_and_unknown_lessons_are_rejected(client, owner):
-    planned = client.put(
-        f"{API}/tutorial/progress/training-configurations",
-        json={"completed": True},
-        headers=owner,
-    )
-    assert planned.status_code == 409
-    assert planned.json()["error"]["code"] == "tutorial_lesson_planned"
-
-    planned_clear = client.put(
-        f"{API}/tutorial/progress/latest-and-best-checkpoints",
-        json={"completed": False},
-        headers=owner,
-    )
-    assert planned_clear.status_code == 409
-    assert planned_clear.json()["error"]["code"] == "tutorial_lesson_planned"
-
+def test_unknown_lessons_are_rejected(client, owner):
     unknown = client.put(
         f"{API}/tutorial/progress/not-a-real-lesson",
         json={"completed": True},
@@ -189,6 +173,75 @@ def test_planned_and_unknown_lessons_are_rejected(client, owner):
     # Tutorial progress does not add audit noise or change resource counts.
     assert client.get(f"{API}/audit").json()["total"] == 0
     assert client.get(f"{API}/tutorial/progress").json()["items"] == []
+
+
+def test_training_and_onboarding_lessons_are_available(client, owner):
+    lessons = [
+        "start-from-the-beginning",
+        "pretraining-from-scratch",
+        "continued-pretraining",
+        "supervised-fine-tuning",
+        "training-configurations",
+        "loss-validation-perplexity",
+        "checkpoints-and-training-recovery",
+        "understanding-gpu-requirements",
+        "creating-experiments",
+        "comparing-training-runs",
+        "latest-and-best-checkpoints",
+        "recovering-interrupted-training",
+        "scheduling-training-jobs",
+        "evaluating-checkpoints-and-models",
+        "gpu-watcher-and-compute-environments",
+        "notifications-and-preferences",
+        "system-setup-and-diagnostics",
+        "help-center-and-troubleshooting",
+        "unexus-project-view",
+    ]
+    for lesson_id in lessons:
+        response = client.put(
+            f"{API}/tutorial/progress/{lesson_id}",
+            json={"completed": True},
+            headers=owner,
+        )
+        assert response.status_code == 200, response.text
+
+    state = client.get(f"{API}/tutorial/progress").json()
+    assert {item["lesson_id"] for item in state["items"]} == set(lessons)
+
+
+def test_requirement_backed_practical_lessons_verify_real_state(client, owner):
+    blocked_tokenizer = client.put(
+        f"{API}/tutorial/progress/training-a-tokenizer",
+        json={"completed": True},
+        headers=owner,
+    )
+    assert blocked_tokenizer.status_code == 409
+    assert blocked_tokenizer.json()["error"]["code"] == "tutorial_requirement_not_met"
+
+    blocked_pipeline = client.put(
+        f"{API}/tutorial/progress/dataset-pipeline-and-preparation",
+        json={"completed": True},
+        headers=owner,
+    )
+    assert blocked_pipeline.status_code == 409
+
+    project = create_project(client, owner)
+    model = create_model(client, owner, project["id"])
+    create_model_version(client, owner, model["id"])
+    dataset = create_dataset(client, owner, project["id"])
+    upload_version(client, owner, dataset["id"], version="v0.1")
+
+    for lesson_id in [
+        "model-tokenizer-links-and-readiness",
+        "training-a-tokenizer",
+        "dataset-pipeline-and-preparation",
+    ]:
+        response = client.put(
+            f"{API}/tutorial/progress/{lesson_id}",
+            json={"completed": True},
+            headers=owner,
+        )
+        assert response.status_code == 200, response.text
 
 
 def test_compute_agent_tutorial_lessons_can_be_completed(client, owner):

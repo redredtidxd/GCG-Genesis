@@ -17,6 +17,7 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
+  Rocket,
   Server,
   Workflow,
   X,
@@ -119,6 +120,23 @@ function SidebarContent({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
+        <Link
+          to="/tutorial/start-from-the-beginning?guide=1"
+          onClick={onNavigate}
+          className="group mb-5 flex items-center gap-2.5 rounded-lg border border-accent/35 bg-accent-soft/40 px-2.5 py-2.5 transition-colors hover:border-accent/60 hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <span className="tutorial-pulse-ring flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-accent/45 bg-accent-soft text-accent-bright">
+            <Rocket size={14} aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-mono text-[8.5px] uppercase tracking-[0.12em] text-accent-bright">
+              Onboarding
+            </span>
+            <span className="block truncate text-[12px] font-medium text-ink">
+              Start from the beginning
+            </span>
+          </span>
+        </Link>
         {NAV_GROUPS.map((group, groupIndex) => (
           <div key={group.label} className={groupIndex === 0 ? '' : 'mt-6'}>
             <p className="px-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.15em] text-faint">

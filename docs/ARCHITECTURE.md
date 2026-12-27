@@ -159,16 +159,19 @@ The standalone Checkpoints page and Overview checkpoint summary remain explanato
 
 ## 3.3 Tutorial and Phase 3 foundation (Phase 2.5)
 
-- **Tutorial content** is static frontend data in `frontend/src/lib/tutorial.ts`: 32 lessons in
-  six categories. Twenty-one lessons cover implemented features (including the five GPU Watcher
-  compute lessons); eleven are marked **Planned** for future Phase 3 or Phase 5 features and
-  cannot be completed. Reading time is estimated from lesson text at 200 words per minute. The
-  U-Series (original from scratch), D-Series (derived and adapted for GCG), and N-Series (Nexus
-  supermodels that combine or orchestrate existing models) definitions match the product brief.
+- **Tutorial content** is static frontend data in `frontend/src/lib/tutorial.ts`: 56 available
+  lessons in seven categories, including the **Start from the beginning** onboarding lesson and
+  interactive guides with practice fields, pulsing click targets, and page visuals. Training,
+  traversal, checkpoint, experiment, evaluation, pipeline, tokenizer, import, monitoring, and
+  help features are all implemented and covered. Reading time is estimated from lesson text at
+  200 words per minute. The U-Series (original from scratch), D-Series (derived and adapted for
+  GCG), and N-Series (Nexus supermodels that combine or orchestrate existing models) definitions
+  match the product brief.
 - **Lesson ids and requirements** are authoritative on the server in
   `app/services/tutorial_service.py`. A lesson with a requirement can be completed only when the
   corresponding real rows exist: project, model, model version, dataset, dataset version, or a
-  dataset version with a saved split manifest. Planned lesson ids always return 409.
+  dataset version with a saved split manifest. Any ids added to `PLANNED_LESSON_IDS` (currently
+  empty) always return 409.
 - **Progress** is one row per completed lesson per owner in `tutorial_progress` (id, owner_id,
   lesson_id, completed_at; unique owner + lesson). Incomplete lessons have no row. Progress
   changes are not written to the audit log.
@@ -1293,11 +1296,14 @@ narrower than user sessions: one environment, allow-listed job actions, and one 
   delete. Project detail pipeline links pass `?project=` to pre-filter both modules.
 - **Settings panels:** Resources shows the artifact storage bar, workspace counts, and enforced
   limits. Audit log lists the newest 25 events with Load more. Both read from the platform API.
-- **Tutorial pages (Phase 2.5):** `/tutorial` shows saved progress, the ten-step beginner
-  learning path, search, category, difficulty, and status filters, and lesson cards grouped by
-  category. `/tutorial/:lessonId` renders lesson sections, requirement state, links to the
-  matching module, and previous/next navigation. Planned lessons stay locked. Auto-completion
-  runs only for lessons whose requirement is satisfied by real workspace rows.
+- **Tutorial pages:** `/tutorial` shows the Start from the beginning onboarding hero, saved
+  progress, the 16-step beginner learning path, search, category, difficulty, and status
+  filters, and lesson cards grouped by category. `/tutorial/:lessonId` renders the interactive
+  guide with validated practice fields, pulsing click targets, page visuals, lesson sections,
+  requirement state, links to the matching module, and previous/next navigation. Passing
+  `?guide=1` (or opening the onboarding lesson) starts the guide immediately. Auto-completion
+  runs only for lessons whose requirement is satisfied by real workspace rows; any future id
+  in `PLANNED_LESSON_IDS` stays locked.
 - **Contextual help:** `ContextHelp` renders compact lesson links under the header of Overview,
   Projects, project detail, Model Studio, model detail, Dataset Manager, dataset detail,
   Settings, and planned module pages.
@@ -1426,11 +1432,11 @@ simulated in Phase 1.
 
 ### Phase 2.5 (complete)
 
-- Tutorial is a permanent navigation section with 32 lessons: 21 available and 11 clearly marked
-  Planned (at the latest count), across six categories, with search, difficulty levels, reading
-  time, and step lists.
+- Tutorial is a permanent navigation section with 56 available lessons across seven categories,
+  including the onboarding lesson, search, difficulty levels, reading time, step lists,
+  interactive guides with validated practice fields, pulsing click targets, and page visuals.
 - Progress persists per owner. Requirement lessons cannot complete until the real workspace
-  state meets the requirement; planned lessons cannot complete at all.
+  state meets the requirement; any future planned lesson ids cannot complete.
 - Contextual help links open the related lesson from the relevant module pages.
 - The Phase 3 plan is written in [PHASE3_PLAN.md](PHASE3_PLAN.md) and Milestone 0 (training
   configuration contract) is implemented with tests.
