@@ -21,7 +21,7 @@ ENV PATH="/app/backend/.venv/bin:${PATH}"
 ENV GENESIS_FRONTEND_DIR=/app/frontend/dist
 RUN mkdir -p /var/lib/genesis/artifacts
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1"]
 
 FROM backend AS worker
 # The worker runs the same code and image with a different command.

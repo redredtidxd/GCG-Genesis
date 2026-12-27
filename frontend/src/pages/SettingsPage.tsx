@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -139,6 +140,35 @@ export function SettingsPage() {
       />
 
       <ContextHelp lessonIds={['account-and-workspace-settings', 'understanding-the-workspace']} />
+
+      <section
+        className="panel grid md:grid-cols-[232px_minmax(0,1fr)]"
+        aria-labelledby="settings-desktop-heading"
+      >
+        <div className="border-b border-line p-5 md:border-b-0 md:border-r">
+          <h2 id="settings-desktop-heading" className="text-[13px] font-medium text-ink">
+            Desktop app
+          </h2>
+          <p className="mt-1.5 text-[12px] leading-5 text-muted">
+            Optional. Install Genesis Desktop on a computer you own to connect it, report its real
+            hardware and manage authorized local compute.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 p-5">
+          <Link
+            to="/download"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-accent px-3.5 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+          >
+            Download Desktop App
+          </Link>
+          <Link
+            to="/workers"
+            className="rounded text-[12px] text-muted underline decoration-[#333b49] underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Manage connected workers
+          </Link>
+        </div>
+      </section>
 
       <div className="space-y-4">
         <section

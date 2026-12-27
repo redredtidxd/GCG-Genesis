@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   Play,
@@ -20,7 +21,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { ApiError, trainingApi } from '@/lib/api';
+import { ApiError, trainingApi, workersApi } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import { formatBytes, formatDateTime, formatNumber } from '@/lib/format';
 import {
@@ -44,6 +45,7 @@ import type {
   TrainingJobCreate,
   TrainingJobErrorsResponse,
   TrainingMetricsResponse,
+  WorkerResponse,
 } from '@/lib/types';
 
 function errorMessage(caught: unknown, fallback: string): string {
@@ -56,6 +58,21 @@ function friendlyError(caught: unknown, fallback: string): string {
     return `${caught.message} (${caught.code})`;
   }
   return errorMessage(caught, fallback);
+}
+
+function workerStatusTone(
+  status: WorkerResponse['status'],
+): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (status === 'online') return 'success';
+  if (status === 'pending' || status === 'draining') return 'warning';
+  if (status === 'revoked') return 'danger';
+  return 'neutral';
+}
+
+function formatWorkerMb(value: number | null | undefined): string {
+  if (value === null || value === undefined) return 'Not reported';
+  if (value >= 1024) return `${(value / 1024).toFixed(1)} GB`;
+  return `${formatNumber(value)} MB`;
 }
 
 function ProgressBar({ percent, label }: { percent: number; label: string }) {
@@ -240,6 +257,9 @@ export function TrainingPage() {
   const [capabilities, setCapabilities] = useState<TrainingCapabilitiesResponse | null>(null);
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(true);
   const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
+  const [workers, setWorkers] = useState<WorkerResponse[]>([]);
+  const [workersLoading, setWorkersLoading] = useState(true);
+  const [workersError, setWorkersError] = useState<string | null>(null);
 
   const [jobs, setJobs] = useState<TrainingJob[]>([]);
   const [totalJobs, setTotalJobs] = useState(0);
@@ -304,6 +324,27 @@ export function TrainingPage() {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setWorkersLoading(true);
+    workersApi
+      .list({ limit: 100, signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setWorkers(response.items);
+        setWorkersError(null);
+      })
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) return;
+        if (caught instanceof DOMException && caught.name === 'AbortError') return;
+        setWorkersError(friendlyError(caught, 'Workers could not be loaded.'));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setWorkersLoading(false);
+      });
+    return () => controller.abort();
+  }, [reloadTick]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -419,7 +460,13 @@ export function TrainingPage() {
   }, [selectedJobId, reloadTick, pollTick]);
 
   const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null;
-  const hardware = capabilities?.hardware ?? null;
+  const onlineWorkers = workers.filter((worker) => worker.status === 'online');
+  const trainingReadyWorkers = onlineWorkers.filter(
+    (worker) =>
+      worker.enabled &&
+      !worker.maintenance_mode &&
+      worker.hardware.torch_installed,
+  );
   const errorCode = errorsMeta?.error_code ?? selectedJob?.error_code ?? null;
   const errorMessageText = errorsMeta?.error_message ?? selectedJob?.error_message ?? null;
   const errorDetails = errorsMeta?.error_details ?? selectedJob?.error_details ?? null;
@@ -701,50 +748,96 @@ export function TrainingPage() {
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <HardwareCard
-            label="Hardware detected"
-            hint="Detection runs on this Genesis host. CUDA is never assumed."
+            label="Connected workers"
+            hint="Reported by Genesis Compute Agent on computers you paired. Nothing is inferred from the hosted server or browser."
           >
-            {capabilitiesLoading ? (
+            {workersLoading && workers.length === 0 ? (
               <Skeleton className="h-10 w-full" />
-            ) : hardware ? (
-              <>
-                <p>{hardware.message}</p>
-                <p className="mt-1 break-words font-mono text-[10.5px] leading-4 text-faint">
-                  torch {hardware.torch_version ?? 'not installed'} · CUDA{' '}
-                  {hardware.cuda_available
-                    ? `${hardware.cuda_version ?? 'available'} (${hardware.cuda_device_count})`
-                    : 'not available'}
-                </p>
-              </>
+            ) : workersError && workers.length === 0 ? (
+              <p className="text-warning-bright">{workersError}</p>
+            ) : workers.length === 0 ? (
+              <p className="text-faint">
+                No workers connected. Pair one in Workers to add CPU or GPU capacity.
+              </p>
             ) : (
-              <p className="text-faint">Capabilities not loaded.</p>
+              <>
+                <p>
+                  {onlineWorkers.length} online of {workers.length} registered
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {workers.slice(0, 4).map((worker) => (
+                    <li
+                      key={worker.id}
+                      className="flex items-start justify-between gap-2"
+                    >
+                      <span className="min-w-0 break-words text-[11.5px] text-muted">
+                        {worker.display_name || worker.name}
+                      </span>
+                      <Badge tone={workerStatusTone(worker.status)}>{worker.status}</Badge>
+                    </li>
+                  ))}
+                </ul>
+                {workers.length > 4 ? (
+                  <p className="mt-1 text-[11px] text-faint">
+                    +{workers.length - 4} more in Workers.
+                  </p>
+                ) : null}
+                {workersError ? (
+                  <p className="mt-1 text-[11px] text-warning-bright">{workersError}</p>
+                ) : null}
+              </>
             )}
           </HardwareCard>
 
           <HardwareCard
-            label="Hardware available"
-            hint="CPU, CUDA devices, and memory visible at detection time. Assignment can still fail preflight."
+            label="Available to your workers"
+            hint="Worker-reported CPU, RAM, GPUs, CUDA, and PyTorch. GPU Watcher environments are monitoring-only."
           >
-            {hardware ? (
-              hardware.devices.length > 0 ? (
-                <ul className="space-y-1">
-                  {hardware.devices.map((device) => (
-                    <li key={device.device} className="flex items-start justify-between gap-2">
-                      <span className="min-w-0">
-                        <span className="font-mono text-[11.5px] text-subtle">{device.device}</span>{' '}
-                        <span className="text-[11.5px] text-muted">{device.name}</span>
-                      </span>
-                      <Badge tone={device.kind === 'cuda' ? 'accent' : 'neutral'}>
-                        {device.kind}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-faint">No compute devices reported by the runtime.</p>
-              )
+            {workersLoading && workers.length === 0 ? (
+              <Skeleton className="h-10 w-full" />
+            ) : trainingReadyWorkers.length === 0 ? (
+              <p className="text-faint">
+                {workers.length === 0
+                  ? 'No worker hardware reported yet.'
+                  : 'No online worker reports a ready PyTorch runtime.'}
+              </p>
             ) : (
-              <p className="text-faint">Capabilities not loaded.</p>
+              <ul className="space-y-2">
+                {trainingReadyWorkers.map((worker) => (
+                  <li key={worker.id}>
+                    <p className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                      <span className="font-medium text-ink">
+                        {worker.display_name || worker.name}
+                      </span>
+                      <Badge tone="outline">{worker.environment}</Badge>
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-4 text-muted">
+                      {worker.hardware.cpu_count !== null
+                        ? `${worker.hardware.cpu_count} CPU threads`
+                        : 'CPU not reported'}{' '}
+                      · {formatWorkerMb(worker.hardware.ram_total_mb)} RAM ·{' '}
+                      {worker.hardware.gpus.length > 0
+                        ? worker.hardware.gpus
+                            .map(
+                              (gpu) =>
+                                `${gpu.name} (${formatWorkerMb(gpu.memory_total_mb)})`,
+                            )
+                            .join(', ')
+                        : 'no GPU reported'}
+                    </p>
+                    <p className="mt-0.5 break-words font-mono text-[10px] leading-4 text-faint">
+                      CUDA{' '}
+                      {worker.hardware.cuda_available
+                        ? worker.hardware.cuda_version ?? 'verified'
+                        : 'not verified'}{' '}
+                      · PyTorch{' '}
+                      {worker.hardware.torch_installed
+                        ? worker.hardware.torch_version ?? 'installed'
+                        : 'not installed'}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             )}
           </HardwareCard>
 
@@ -804,6 +897,26 @@ export function TrainingPage() {
               <p className="text-faint">Select a training job to inspect real execution device.</p>
             )}
           </HardwareCard>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-3 text-[11.5px]">
+          <Link
+            to="/system"
+            className="rounded underline decoration-[#333b49] underline-offset-2 text-muted hover:text-ink"
+          >
+            Device and connected hardware
+          </Link>
+          <Link
+            to="/workers"
+            className="rounded underline decoration-[#333b49] underline-offset-2 text-muted hover:text-ink"
+          >
+            Workers
+          </Link>
+          <Link
+            to="/compute"
+            className="rounded underline decoration-[#333b49] underline-offset-2 text-muted hover:text-ink"
+          >
+            GPU Watcher
+          </Link>
         </div>
       </section>
 

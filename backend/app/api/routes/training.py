@@ -2,6 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Query, status
 
 from app.api.deps import CsrfAuth, CurrentAuth, DbSession
 from app.core.config import get_settings
+from app.core.permissions import Permission, role_has_permission
 from app.schemas.training import (
     TrainingCapabilitiesResponse,
     TrainingJobConfigResponse,
@@ -23,7 +24,11 @@ router = APIRouter(prefix="/training", tags=["Training Center"])
     summary="Describe training strategies, precision options, and detected hardware",
 )
 def training_capabilities(auth: CurrentAuth) -> TrainingCapabilitiesResponse:
-    return training_service.capabilities()
+    # Host hardware and runtime details are operator-only. Regular users get the
+    # static strategy/precision catalog and see hardware from their own workers.
+    return training_service.capabilities(
+        include_hardware=role_has_permission(auth.user.role, Permission.SYSTEM_DIAGNOSTICS)
+    )
 
 
 @router.get(

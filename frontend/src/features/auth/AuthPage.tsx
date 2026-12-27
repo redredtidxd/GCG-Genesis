@@ -18,7 +18,7 @@ const PLATFORM_ITEMS = [
   'Model Studio with immutable architecture versions and initialization provenance',
   'Dataset Manager and tokenizer tools with real counts, splits, and pipeline artifacts',
   'Real PyTorch training with checkpoints, resume, evaluations, and live metrics',
-  'Local hardware detection, GPU Watcher, Colab agent, workers, and schedulers',
+  'Connected local hardware, GPU Watcher, Colab agent, workers, and schedulers',
   'Import Manager, uNexus project view, and a built-in Help Center',
 ];
 

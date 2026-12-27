@@ -145,6 +145,15 @@ class SecurityHeadersMiddleware:
                 # needs its own scripts, so the strict CSP is skipped for docs pages.
                 if is_api and not is_docs:
                     headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+                elif not is_api:
+                    # Built single-page app: same-origin scripts/assets and API calls only.
+                    # Inline styles are required by React style props; no inline scripts.
+                    headers["Content-Security-Policy"] = (
+                        "default-src 'self'; script-src 'self'; "
+                        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                        "font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; "
+                        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+                    )
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

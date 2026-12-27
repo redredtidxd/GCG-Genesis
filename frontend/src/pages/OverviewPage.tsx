@@ -11,6 +11,7 @@ import {
   FolderKanban,
   FolderPlus,
   HardDriveDownload,
+  MonitorDown,
   Plus,
   Rocket,
   Server,
@@ -484,6 +485,45 @@ export function OverviewPage() {
               detail="Verified durable checkpoints"
               icon={HardDriveDownload}
             />
+          </section>
+
+          <section
+            aria-labelledby="overview-desktop-heading"
+            className="panel flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-raised text-accent-bright">
+                <MonitorDown size={17} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
+                  Desktop app
+                </p>
+                <h2 id="overview-desktop-heading" className="mt-0.5 text-[14px] font-semibold text-ink">
+                  Connect your computer to Genesis
+                </h2>
+                <p className="mt-1 max-w-2xl text-[12.5px] leading-5 text-muted">
+                  Install the desktop app to detect your real CPU, RAM, GPU and runtime on a computer
+                  you own. It is optional: browser-only use needs no install, and your personal files
+                  are never accessed.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link
+                to="/download"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+              >
+                <MonitorDown size={14} aria-hidden="true" />
+                Download Desktop App
+              </Link>
+              <Link
+                to="/workers"
+                className="inline-flex h-9 items-center justify-center rounded-md border border-line bg-raised px-3.5 text-[13px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Connect a computer
+              </Link>
+            </div>
           </section>
 
           <div className="grid grid-cols-12 gap-4">

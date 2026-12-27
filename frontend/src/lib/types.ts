@@ -1185,9 +1185,10 @@ export interface TrainingCapabilitiesResponse {
     requires_cuda: boolean;
     description: string;
   }>;
-  hardware: TrainingHardware;
-  torch_installed: boolean;
-  cuda_available: boolean;
+  /** Host hardware is operator-only; null for regular users. */
+  hardware: TrainingHardware | null;
+  torch_installed: boolean | null;
+  cuda_available: boolean | null;
   checkpoint_contract_version: string;
   limits: Record<string, number>;
   notes: string[];

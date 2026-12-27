@@ -17,6 +17,7 @@ import { ImportsPage } from '@/pages/ImportsPage';
 import { UnexusProjectPage } from '@/pages/UnexusProjectPage';
 import { DatasetDetailPage } from '@/pages/DatasetDetailPage';
 import { DatasetsPage } from '@/pages/DatasetsPage';
+import { DownloadPage } from '@/pages/DownloadPage';
 import { ModelDetailPage } from '@/pages/ModelDetailPage';
 import { ModelsPage } from '@/pages/ModelsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="/google-drive" element={<GoogleDrivePage />} />
         <Route path="/unexus" element={<UnexusProjectPage />} />
         <Route path="/workers" element={<WorkersPage />} />
+        <Route path="/download" element={<DownloadPage />} />
         <Route path="/scheduler" element={<SchedulerPage />} />
         <Route path="/evaluations" element={<EvaluationsPage />} />
         <Route path="/experiments" element={<ExperimentsPage />} />

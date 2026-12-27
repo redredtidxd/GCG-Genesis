@@ -1,5 +1,15 @@
 # Changelog
 
+## Security, privacy and product hardening audit (2026-12-27)
+
+- **Host hardware privacy:** `GET /api/v1/training/capabilities` no longer returns host CPU/GPU/PyTorch/CUDA details, `torch_installed` or `cuda_available` to regular users (`null` and an explanatory note instead). Admins/owners keep the operator view; regular users see hardware from their own workers. The Setup & System and Training pages show browser hints, the user's Workers and GPU Watcher environments only.
+- **Server path restriction:** `POST /api/v1/imports/scan` rejects arbitrary server `source_path` for regular users (HTTP 403 `source_path_not_allowed`). Users can scan the configured `GENESIS_UNEXUS_SOURCE_DIR` or paths inside it; when a root is configured, supplied paths must stay inside it for everyone.
+- **WebSocket and headers:** `/api/v1/ws/events` validates the `Origin` header (closes 4403 for cross-site origins), and the served single-page app now receives a restrictive Content-Security-Policy alongside the API security headers.
+- **Docker:** uvicorn trusts proxy headers only from `127.0.0.1` by default instead of `*`.
+- **Desktop download:** new `/download` page (sidebar, Overview, Settings, Setup & System, GPU Watcher, Workers) with automatic Windows/Linux OS detection, explicit unsupported-platform message, and a plain-language privacy/control explanation. The desktop app remains optional.
+- **Documentation:** expanded `docs/SECURITY_AUDIT.md` (findings F1-F12, evidence, remaining risks), new `docs/REDAI_WEB_INTEGRATION.md` (future architecture only, no endpoints implemented), new `deploy/nginx/genesis.conf.example`, expanded HTTPS/Google Drive/on-server verification steps in `docs/DEPLOYMENT.md`, and hardware-category privacy notes in `docs/PRIVACY.md` and `docs/API.md`.
+- **Tests:** new `backend/tests/test_audit_hardening.py` covers hardware privacy, source-path restriction, WebSocket origin rejection and cross-account isolation; frontend build still passes.
+
 ## Interactive tutorial and onboarding overhaul (2026-12-27)
 
 ### Start-from-the-beginning onboarding

@@ -238,10 +238,57 @@ def provider_profile() -> ProviderProfileResponse:
     )
 
 
+def _validate_scan_path(payload: SourceScanRequest, *, allow_external_path: bool) -> None:
+    """Reject user-supplied paths outside the configured authorized source root.
+
+    Normal users may only scan the configured ``GENESIS_UNEXUS_SOURCE_DIR`` root or
+    paths inside it. An arbitrary server path is an operator capability, and even
+    then it must stay inside the configured root when one exists.
+    """
+
+    if payload.source_path is None:
+        return
+    configured = (get_settings().unexus_source_dir or "").strip()
+    if configured:
+        try:
+            configured_root = Path(configured).expanduser().resolve(strict=True)
+            requested_root = Path(payload.source_path).expanduser().resolve(strict=True)
+        except OSError:
+            # Missing or unreadable paths get the normal source_directory_unavailable error.
+            return
+        inside = requested_root == configured_root or (
+            configured_root.is_dir() and requested_root.is_relative_to(configured_root)
+        )
+        if not inside:
+            raise AppError(
+                status_code=403,
+                code="source_path_not_allowed",
+                message=(
+                    "source_path must stay inside the configured authorized source directory "
+                    "(GENESIS_UNEXUS_SOURCE_DIR)."
+                ),
+            )
+    elif not allow_external_path:
+        raise AppError(
+            status_code=403,
+            code="source_path_not_allowed",
+            message=(
+                "Only administrators may scan an arbitrary server path. Omit source_path to use "
+                "the configured source, or ask an administrator to configure GENESIS_UNEXUS_SOURCE_DIR."
+            ),
+        )
+
+
 def scan_source_import(
-    db: Session, owner_id: str, actor_id: str, payload: SourceScanRequest
+    db: Session,
+    owner_id: str,
+    actor_id: str,
+    payload: SourceScanRequest,
+    *,
+    allow_external_path: bool = False,
 ) -> SourceImportResponse:
     project = _owned_project(db, owner_id, payload.project_id)
+    _validate_scan_path(payload, allow_external_path=allow_external_path)
     try:
         access = SourceAccess.open(payload.source_path)
     except AppError:

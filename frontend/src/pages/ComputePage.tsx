@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Ban,
@@ -7,6 +8,7 @@ import {
   Copy,
   Cpu,
   KeyRound,
+  MonitorDown,
   Plus,
   RefreshCw,
   XCircle,
@@ -534,6 +536,13 @@ export function ComputePage() {
         description="Monitor explicitly authorized compute environments, GPU availability, and runtime status. Status comes only from fresh agent heartbeats; unverifiable state is shown as Unknown or Disconnected."
         actions={
           <>
+            <Link
+              to="/download"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3.5 text-[13px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <MonitorDown size={14} aria-hidden="true" />
+              Download Desktop App
+            </Link>
             <Button variant="secondary" size="md" onClick={() => void load(false)}>
               <RefreshCw size={14} aria-hidden="true" />
               Refresh

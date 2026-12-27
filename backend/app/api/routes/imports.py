@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CsrfAuth, CurrentAuth, DbSession, SystemDiagnosticsAuth
+from app.core.permissions import Permission, role_has_permission
 from app.schemas.source_import import (
     ImportedCheckpointResumeRequest,
     ImportedResourceListResponse,
@@ -45,7 +46,17 @@ def get_import_profile(auth: CurrentAuth) -> ProviderProfileResponse:
 def scan_import_source(
     payload: SourceScanRequest, auth: CsrfAuth, db: DbSession
 ) -> SourceImportResponse:
-    return source_import_service.scan_source_import(db, auth.user.id, auth.user.id, payload)
+    return source_import_service.scan_source_import(
+        db,
+        auth.user.id,
+        auth.user.id,
+        payload,
+        # Arbitrary server paths are an operator-only capability. Normal users can
+        # only scan the configured authorized source directory.
+        allow_external_path=role_has_permission(
+            auth.user.role, Permission.SYSTEM_DIAGNOSTICS
+        ),
+    )
 
 
 @router.get(

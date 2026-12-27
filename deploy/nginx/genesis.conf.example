@@ -1,0 +1,81 @@
+# GCG Genesis — example Nginx reverse proxy for a future HTTPS production domain.
+#
+# This file is a TEMPLATE. It is not installed automatically by deploy/scripts/install.sh
+# and it is not active in the current HTTP/IP installation.
+#
+# Replace every <PLACEHOLDER> before use:
+#   <GENESIS_SUBDOMAIN>   e.g. genesis.example.com  (do NOT hardcode a domain in Git)
+#   /etc/letsencrypt/live/<GENESIS_SUBDOMAIN>/...
+#
+# Order of operations (see docs/DEPLOYMENT.md > "HTTPS with a domain"):
+#   1. Point the DNS A/AAAA record to the server and verify it resolves.
+#   2. Start genesis-api on 127.0.0.1:8090 (or keep 0.0.0.0:8090 blocked by the firewall).
+#   3. Obtain the certificate (certbot --nginx or certbot certonly --webroot).
+#   4. Enable this server block, reload Nginx, verify HTTPS, THEN enable HSTS.
+#   5. Only after HTTPS works, set in /etc/genesis/genesis.env:
+#        GENESIS_PUBLIC_APP_URL=https://<GENESIS_SUBDOMAIN>
+#        GENESIS_ALLOWED_ORIGINS=https://<GENESIS_SUBDOMAIN>
+#        GENESIS_ALLOWED_HOSTS=<GENESIS_SUBDOMAIN>,127.0.0.1,localhost
+#        GENESIS_COOKIE_SECURE=true
+#        GENESIS_ALLOW_INSECURE_HTTP=false
+#        GENESIS_EXPOSE_DOCS=false
+#      and restart genesis-api.
+
+# HTTP: serve ACME challenges, redirect everything else after the certificate exists.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name <GENESIS_SUBDOMAIN>;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name <GENESIS_SUBDOMAIN>;
+
+    ssl_certificate     /etc/letsencrypt/live/<GENESIS_SUBDOMAIN>/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/<GENESIS_SUBDOMAIN>/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # Enable HSTS only after HTTPS has been verified end-to-end.
+    # add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # Match GENESIS_MAX_UPLOAD_BYTES (default 25 MB) plus multipart overhead.
+    client_max_body_size 30m;
+
+    # Do not expose Nginx version details.
+    server_tokens off;
+
+    location / {
+        proxy_pass http://127.0.0.1:8090;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+
+        # WebSocket event stream (/api/v1/ws/events).
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+
+        # Streaming downloads and large uploads.
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }
+}

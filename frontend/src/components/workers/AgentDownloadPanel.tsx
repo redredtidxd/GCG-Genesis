@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/context/ToastContext';
 import { ApiError, agentApi } from '@/lib/api';
+import { detectVisitorOs } from '@/lib/device';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import type { AgentReleaseAsset, AgentReleaseResponse } from '@/lib/types';
 
@@ -159,7 +160,10 @@ export function AgentDownloadPanel() {
   const [release, setRelease] = useState<AgentReleaseResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedOs, setSelectedOs] = useState<SupportedOs>('windows');
+  const visitorOs = useMemo(() => detectVisitorOs(), []);
+  const [selectedOs, setSelectedOs] = useState<SupportedOs>(() =>
+    visitorOs === 'linux' ? 'linux' : 'windows',
+  );
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -289,6 +293,14 @@ export function AgentDownloadPanel() {
               );
             })}
           </div>
+
+          {visitorOs === 'macos' || visitorOs === 'other' ? (
+            <Alert variant="info" className="mt-3">
+              {visitorOs === 'macos'
+                ? 'This computer reports macOS. Genesis does not publish a macOS installer. Windows 10/11 x64 and Linux x86_64 packages are available below.'
+                : 'This browser did not report a supported operating system. Windows 10/11 x64 and Linux x86_64 packages are available below; do not install a package for a different platform.'}
+            </Alert>
+          ) : null}
 
           {osSupport ? (
             <div className="mt-3 rounded-md border border-line bg-canvas px-3.5 py-2.5 text-[11.5px] leading-5 text-muted">

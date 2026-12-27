@@ -235,6 +235,11 @@ def test_built_frontend_is_served_with_spa_fallback_and_safe_api_404(tmp_path):
         root = web.get("/")
         assert root.status_code == 200
         assert "Genesis UI" in root.text
+        csp = root.headers["content-security-policy"]
+        assert "script-src 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert root.headers["x-content-type-options"] == "nosniff"
+        assert root.headers["x-frame-options"] == "DENY"
 
         asset = web.get("/assets/app.js")
         assert asset.status_code == 200

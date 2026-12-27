@@ -79,7 +79,7 @@ export function AppShell() {
             <div className="mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-2 px-5 py-2.5 sm:px-7 lg:px-8">
               <p className="flex items-center gap-2 text-[12px] text-subtle">
                 <Sparkles size={14} className="text-accent" aria-hidden="true" />
-                First access: verify hardware, storage, and diagnostics in Setup &amp; System.
+                First access: review your device, connected compute, and setup checks in Setup &amp; System.
               </p>
               <Link
                 to="/onboarding"

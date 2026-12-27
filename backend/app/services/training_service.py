@@ -328,7 +328,7 @@ def reconcile_stale_jobs(db: Session) -> int:
     return changed
 
 
-def capabilities() -> TrainingCapabilitiesResponse:
+def capabilities(*, include_hardware: bool = True) -> TrainingCapabilitiesResponse:
     from app.engine.training.hardware import detect_hardware
     from app.engine.training.registries import (
         default_optimizer_registry,
@@ -336,25 +336,38 @@ def capabilities() -> TrainingCapabilitiesResponse:
         training_strategy_catalog,
     )
 
-    try:
-        hardware = detect_hardware().as_dict()
-    except Exception:
-        hardware = {
-            "torch_installed": False,
-            "torch_version": None,
-            "cuda_available": False,
-            "cuda_version": None,
-            "cuda_device_count": 0,
-            "devices": [],
-            "message": "Hardware detection failed while loading the worker runtime.",
-            "hostname": "",
-        }
-    hardware_model = TrainingHardwareResponse(
-        **{
-            **hardware,
-            "devices": [TrainingHardwareDevice.model_validate(item) for item in hardware.get("devices", [])],
-        }
-    )
+    if include_hardware:
+        try:
+            hardware = detect_hardware().as_dict()
+        except Exception:
+            hardware = {
+                "torch_installed": False,
+                "torch_version": None,
+                "cuda_available": False,
+                "cuda_version": None,
+                "cuda_device_count": 0,
+                "devices": [],
+                "message": "Hardware detection failed while loading the worker runtime.",
+                "hostname": "",
+            }
+        hardware_model: TrainingHardwareResponse | None = TrainingHardwareResponse(
+            **{
+                **hardware,
+                "devices": [TrainingHardwareDevice.model_validate(item) for item in hardware.get("devices", [])],
+            }
+        )
+        torch_installed: bool | None = hardware_model.torch_installed
+        cuda_available: bool | None = hardware_model.cuda_available
+        hardware_notes: list[str] = [
+            "Hardware detected and available devices come from this API process's real PyTorch detection.",
+        ]
+    else:
+        hardware_model = None
+        torch_installed = None
+        cuda_available = None
+        hardware_notes = [
+            "Host hardware and runtime details are restricted to administrators. Worker-reported hardware is available from the Workers and Training pages.",
+        ]
     return TrainingCapabilitiesResponse(
         strategies=[TrainingStrategyInfo.model_validate(item) for item in training_strategy_catalog()],
         optimizers=[
@@ -386,8 +399,8 @@ def capabilities() -> TrainingCapabilitiesResponse:
             ),
         ],
         hardware=hardware_model,
-        torch_installed=hardware_model.torch_installed,
-        cuda_available=hardware_model.cuda_available,
+        torch_installed=torch_installed,
+        cuda_available=cuda_available,
         checkpoint_contract_version=CHECKPOINT_CONTRACT_VERSION,
         limits={
             "max_steps": 10_000_000,
@@ -400,7 +413,7 @@ def capabilities() -> TrainingCapabilitiesResponse:
             "max_runtime_minutes": 43_200,
         },
         notes=[
-            "Hardware detected and available devices come from this API process's real PyTorch detection.",
+            *hardware_notes,
             "The job record separates assigned device (selected by the worker before start) from device actually used (reported when execution starts).",
             "M5 persists verified checkpoints as safetensors + typed JSON ZIP bundles in the content-addressed artifact store. Full checkpoints include optimizer, scheduler, scaler, RNG, dataset cursor, and training state; weights-only checkpoints contain model weights only and never claim resume support.",
             "Checkpoint saves occur only at safe optimizer-step boundaries. Full resume requires a verified, compatible full checkpoint and creates a new queued job that you must start explicitly.",

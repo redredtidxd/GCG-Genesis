@@ -235,29 +235,114 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 The API publishes `${GENESIS_PORT:-8090}`. `deploy/Caddyfile` is optional and not used by the
 default installation.
 
-## 10. Optional HTTPS with a domain later
+## 10. HTTPS with a domain (prepared, not applied)
 
-The default installation has no domain and uses HTTP. **HTTP is not adequate for entering
-credentials on a public network.** Use a VPN now, or move to HTTPS. Genesis shows a clear
-warning in Setup & System > Production security diagnosis and never marks an HTTP deployment as
-fully secure. CSRF, SameSite, HttpOnly cookies and session validation remain enabled in all cases;
-never disable them to fix compatibility.
+The current production installation uses HTTP by IP and has **no domain**. HTTP is not adequate
+for entering credentials on a public network. Genesis shows this warning in Setup & System >
+Production security diagnosis and never reports an HTTP deployment as fully secure. CSRF,
+SameSite, HttpOnly cookies and server-side session validation remain enabled in all cases; never
+disable them to make a feature work.
 
-To enable HTTPS:
+The application is prepared for a future domain with environment variables only. No domain, DNS
+record, certificate, firewall rule or HSTS header was changed by this release.
 
-1. Point a domain at the server and put a TLS reverse proxy (for example Caddy) in front of
-   `127.0.0.1:8090`. See `deploy/Caddyfile` and use the domain block with automatic TLS when you
-   have a domain.
-2. Set `GENESIS_PUBLIC_APP_URL=https://your-domain`, add the domain to `GENESIS_ALLOWED_ORIGINS`
-   and `GENESIS_ALLOWED_HOSTS`.
-3. Set `GENESIS_COOKIE_SECURE=true` and `GENESIS_ALLOW_INSECURE_HTTP=false` **only after HTTPS
-   works**. Secure cookies on an HTTP site prevent browsers from sending the session cookie and
-   sign-in fails.
-4. Keep `GENESIS_EXPOSE_DOCS=false`. Restart `genesis-api` and re-run Setup & System >
-   Production security diagnosis. It should report HTTPS active, Secure cookies on and overall
-   OK. Only then is `secure=true` reported.
+### 10.1 Variable mapping
 
-## 10.1 Google Drive integration (optional)
+| Purpose | Genesis variable | Notes |
+| --- | --- | --- |
+| Public URL | `GENESIS_PUBLIC_APP_URL` | Set to `https://<GENESIS_SUBDOMAIN>` after HTTPS works. Used in emails and OAuth redirect. |
+| Allowed browser origins | `GENESIS_ALLOWED_ORIGINS` | Comma-separated exact origins, e.g. `https://<GENESIS_SUBDOMAIN>`. Never `*`. |
+| Allowed Host headers | `GENESIS_ALLOWED_HOSTS` | Include `<GENESIS_SUBDOMAIN>,127.0.0.1,localhost`. |
+| Secure cookies | `GENESIS_COOKIE_SECURE` | `true` only after HTTPS is verified. |
+| Plain HTTP opt-in | `GENESIS_ALLOW_INSECURE_HTTP` | Set `false` when HTTPS is active. |
+| API docs | `GENESIS_EXPOSE_DOCS` | Keep `false` in production. |
+| OAuth callback | `GENESIS_GOOGLE_DRIVE_REDIRECT_URI` | Optional; defaults to `<GENESIS_PUBLIC_APP_URL>/api/v1/integrations/google-drive/callback`. |
+| OAuth encryption key | `GENESIS_INTEGRATION_ENCRYPTION_KEY` | Keep the existing value; changing it makes stored Drive tokens unreadable. |
+
+### 10.2 Production HTTPS checklist (future subdomain)
+
+Placeholders: `<GENESIS_SUBDOMAIN>`, `<SERVER_IP>`, `<EMAIL>`. Do not commit real values.
+
+1. **Create the DNS record** at your DNS provider: `A <GENESIS_SUBDOMAIN> -> <SERVER_IP>`
+   (and `AAAA` only if IPv6 is configured). Wait for propagation:
+   ```bash
+   dig +short <GENESIS_SUBDOMAIN>
+   ```
+2. **Keep the current service working** on `127.0.0.1:8090`. Block direct public access to port
+   `8090` in the firewall only after the proxy is verified (keep SSH open):
+   ```bash
+   sudo ufw status verbose
+   # Later, after HTTPS works: allow 80,443 and deny 8090 from the public network.
+   ```
+3. **Install Nginx and Certbot** (Debian/Ubuntu):
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y nginx certbot python3-certbot-nginx
+   sudo mkdir -p /var/www/letsencrypt
+   ```
+4. **Prepare the site template** from `deploy/nginx/genesis.conf.example`:
+   ```bash
+   sudo cp /opt/genesis/deploy/nginx/genesis.conf.example /etc/nginx/sites-available/genesis
+   sudo sed -i 's/<GENESIS_SUBDOMAIN>/<GENESIS_SUBDOMAIN>/g' /etc/nginx/sites-available/genesis
+   sudo ln -s /etc/nginx/sites-available/genesis /etc/nginx/sites-enabled/genesis
+   ```
+5. **Obtain the certificate** (webroot before the TLS server block is active, or use
+   `certbot --nginx -d <GENESIS_SUBDOMAIN>` after pointing Nginx at the domain):
+   ```bash
+   sudo certbot certonly --webroot -w /var/www/letsencrypt -d <GENESIS_SUBDOMAIN> --email <EMAIL> --agree-tos --no-eff-email
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+   Verify automatic renewal: `sudo certbot renew --dry-run`.
+6. **Switch Genesis to HTTPS** in `/etc/genesis/genesis.env` (keep every secret unchanged):
+   ```bash
+   sudo cp -a /etc/genesis/genesis.env /etc/genesis/genesis.env.bak-$(date +%F)
+   sudo sed -i \
+     -e 's|^GENESIS_PUBLIC_APP_URL=.*|GENESIS_PUBLIC_APP_URL=https://<GENESIS_SUBDOMAIN>|' \
+     -e 's|^GENESIS_ALLOWED_ORIGINS=.*|GENESIS_ALLOWED_ORIGINS=https://<GENESIS_SUBDOMAIN>|' \
+     -e 's|^GENESIS_ALLOWED_HOSTS=.*|GENESIS_ALLOWED_HOSTS=<GENESIS_SUBDOMAIN>,127.0.0.1,localhost|' \
+     -e 's|^GENESIS_COOKIE_SECURE=.*|GENESIS_COOKIE_SECURE=true|' \
+     -e 's|^GENESIS_ALLOW_INSECURE_HTTP=.*|GENESIS_ALLOW_INSECURE_HTTP=false|' \
+     -e 's|^GENESIS_EXPOSE_DOCS=.*|GENESIS_EXPOSE_DOCS=false|' \
+     /etc/genesis/genesis.env
+   sudo chown root:genesis /etc/genesis/genesis.env && sudo chmod 640 /etc/genesis/genesis.env
+   sudo systemctl restart genesis-api genesis-worker
+   ```
+   The API validates production cookie/transport settings at startup. If the unit fails, check
+   `journalctl -u genesis-api -n 50 --no-pager` and restore the `.bak` file.
+7. **Verify HTTPS** before enabling HSTS:
+   ```bash
+   curl -fsS https://<GENESIS_SUBDOMAIN>/api/v1/health
+   curl -sI http://<GENESIS_SUBDOMAIN>/ | head -n 5   # expect 301 to https
+   curl -sI https://<GENESIS_SUBDOMAIN>/api/v1/status | grep -iE 'strict-transport|content-security|set-cookie'
+   ```
+   Sign in with a test account, confirm the `gcg_session` cookie has `Secure; HttpOnly; SameSite=Lax`
+   and that Setup & System > Production security diagnosis reports **Fully secure** (admin/owner).
+   Only then uncomment the HSTS line in `/etc/nginx/sites-available/genesis` and reload Nginx.
+8. **Rollback:** restore `/etc/genesis/genesis.env.bak-<date>`, disable the Nginx site
+   (`sudo rm /etc/nginx/sites-enabled/genesis && sudo nginx -t && sudo systemctl reload nginx`),
+   restart `genesis-api genesis-worker`, and confirm `http://<SERVER_IP>:8090/api/v1/health`
+   returns `status=ok`.
+
+### 10.3 On-server security verification (read-only checks)
+
+Run on the VPS; do not change firewall/SSH settings without an alternative access method:
+
+```bash
+id genesis && systemctl show genesis-api -p User,Group,NoNewPrivileges,ProtectSystem,ProtectHome
+sudo systemctl cat genesis-api genesis-worker | grep -E 'User=|EnvironmentFile=|Protect|NoNewPrivileges|Limit'
+ls -l /etc/genesis/genesis.env /var/lib/genesis /var/backups/genesis
+sudo ss -lntp | grep -E ':5432|:8090|:22|:80|:443'
+sudo -u postgres psql -tAc "SHOW listen_addresses; SHOW password_encryption;"
+sudo ufw status verbose
+sudo sshd -T | grep -E '^(permitrootlogin|passwordauthentication|pubkeyauthentication|allowusers|port) '
+sudo journalctl -u genesis-api -n 100 --no-pager | grep -iE 'password|token|secret|authorization|cookie' || true
+```
+
+Expected: `genesis` is a system user without login shell; PostgreSQL listens on `127.0.0.1` only;
+only required ports are open; `/etc/genesis/genesis.env` is `640 root:genesis`; logs contain no
+secrets. Note any deviation in the deployment record before opening access to external users.
+
+## 10.4 Google Drive integration (optional)
 
 1. In Google Cloud Console create an OAuth 2.0 Client ID of type **Web application**.
 2. Add the redirect URI exactly as shown in **Google Drive** inside Genesis (default:
@@ -270,8 +355,14 @@ To enable HTTPS:
    Genesis requests the minimal `drive.file` scope, stores tokens encrypted at rest, and lets you
    browse folders, search, filter formats, and import model files into artifact storage or Model
    Studio (`genesis.model.v1` JSON with a selected project).
-5. Re-running the installer preserves the existing environment file and appends
-   `GENESIS_INTEGRATION_ENCRYPTION_KEY` if it is missing.
+5. Use only the `drive.file` scope; do not add broader scopes. Never ask users to paste their
+   Google password into Genesis. Tokens stay server-side and are never returned to the browser.
+6. Verify the full flow on HTTPS: connect, list files, import a test file, disconnect, and confirm
+   stored tokens are removed and revocation was attempted. Until this real flow succeeds, treat
+   Google Drive as **not operational**.
+7. Re-running the installer preserves the existing environment file and appends
+   `GENESIS_INTEGRATION_ENCRYPTION_KEY` if it is missing. Do not rotate that key while Drive
+   connections exist; changing it makes encrypted tokens unreadable.
 
 ## 11. Desktop client
 

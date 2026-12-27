@@ -238,9 +238,9 @@ class TrainingCapabilitiesResponse(BaseModel):
     optimizers: list[TrainingCatalogItem]
     schedulers: list[TrainingCatalogItem]
     precisions: list[TrainingPrecisionInfo]
-    hardware: TrainingHardwareResponse
-    torch_installed: bool
-    cuda_available: bool
+    hardware: TrainingHardwareResponse | None = None
+    torch_installed: bool | None = None
+    cuda_available: bool | None = None
     checkpoint_contract_version: str
     limits: dict[str, Any]
     notes: list[str]

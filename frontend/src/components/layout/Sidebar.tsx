@@ -17,6 +17,7 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
+  MonitorDown,
   Rocket,
   Server,
   Workflow,
@@ -43,6 +44,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/projects', label: 'Projects', icon: FolderKanban },
+      { to: '/download', label: 'Download Desktop App', icon: MonitorDown },
     ],
   },
   {

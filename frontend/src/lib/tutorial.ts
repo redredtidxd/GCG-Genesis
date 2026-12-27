@@ -2574,14 +2574,14 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
         steps: [
           'Public: no session. Only service availability and the public app version are visible.',
           'User: any signed-in account. It works with its own projects, models and datasets.',
-          'Administrator: an admin or the owner. It can read server hardware, diagnostics and the security audit.',
+          'Administrator: an admin or the owner. It can read instance diagnostics and the security audit.',
           'Owner: the first account. It can also promote accounts to administrator or return them to user.',
         ],
       },
       {
-        heading: 'Protected host information',
+        heading: 'Protected operator information',
         body: [
-          'Host hardware, kernel, CPU, RAM, disk, PyTorch, CUDA, GPU, logs and configuration are available only through admin/owner endpoints. Hidden buttons are not the protection: the API returns 401 for anonymous requests and 403 for regular users.',
+          'Operator host details, logs and configuration stay administrator/owner-only and are not shown as the user\'s device in Setup & System. Hardware shown to a user comes only from that browser or from Workers and GPU Watcher agents paired to the account. Hidden buttons are not the protection: the API returns 401 for anonymous requests and 403 for regular users.',
           'The owner manages roles in Settings > Accounts and roles. Every role change is written to the audit log.',
         ],
         note: 'Never share real credentials over plain HTTP on a public network. See the HTTP vs HTTPS lesson.',
@@ -3526,7 +3526,7 @@ const EXTRA_TUTORIAL_LESSONS: TutorialLesson[] = [
     category: 'getting-started',
     title: 'Setup, diagnostics, and system checks',
     summary:
-      'Run platform checks, complete the setup checklist, read host diagnostics as an administrator, and understand the public status view.',
+      'Review your browser and connected compute, complete the setup checklist, read instance diagnostics as an administrator, and understand the public status view.',
     difficulty: 'beginner',
     status: 'available',
     appPath: '/system',
@@ -3536,7 +3536,7 @@ const EXTRA_TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'Who sees what',
         body: [
-          'Regular users see only public service status and the setup checklist relevant to them. Host hardware, diagnostic checks, logs, and the security diagnosis are available only to administrators and the owner.',
+          'Every signed-in account sees this browser\'s limited hardware hints and the Workers and GPU Watcher environments connected to its own account. Instance diagnostics, logs, and the security diagnosis are available only to administrators and the owner.',
           'The API enforces this: hidden buttons are not the protection. Anonymous requests receive 401 and regular users receive 403 on admin endpoints.',
         ],
       },
@@ -3545,9 +3545,9 @@ const EXTRA_TUTORIAL_LESSONS: TutorialLesson[] = [
         steps: [
           'Open Setup & System from the Operate group.',
           'Read the setup checklist and follow its links to create a project, connect compute, or start training.',
-          'Run checks again to refresh live diagnostics and hardware reports.',
+          'Run checks again to refresh your browser view, connected Workers, GPU Watcher environments, and administrator diagnostics.',
           'When the required checks pass, Mark setup complete records the workspace state.',
-          'Administrators can review diagnostics checks, host information, and the production security diagnosis for HTTPS and cookie settings.',
+          'Administrators can review instance diagnostics and the production security diagnosis for HTTPS and cookie settings.',
         ],
         note: 'Diagnostics report what the platform actually observed. A failed or unavailable check stays visible with its reason.',
       },
@@ -3555,7 +3555,7 @@ const EXTRA_TUTORIAL_LESSONS: TutorialLesson[] = [
     guide: [
       {
         title: 'Open Setup & System',
-        text: 'The page combines the setup checklist, diagnostics, and administrator-only host information in one place.',
+        text: 'The page combines your browser and connected compute hardware, the setup checklist, and administrator-only instance diagnostics in one place.',
         clickTarget: {
           label: 'Setup & System',
           where: 'Sidebar → Operate',
@@ -3571,7 +3571,7 @@ const EXTRA_TUTORIAL_LESSONS: TutorialLesson[] = [
         bullets: [
           'Admin-only sections are hidden and protected by the API for regular users.',
           'Production security diagnosis warns when HTTPS or Secure cookies are not active.',
-          'Host details never appear on public pages or in tutorial content.',
+          'Hardware shown as yours comes only from the browser or your connected agents, never from the hosting server.',
         ],
         clickTarget: {
           label: 'Run checks again',
@@ -4217,7 +4217,7 @@ const ONBOARDING_LESSON: TutorialLesson = {
         'Google Drive: connect with drive.file scope, browse and search files, and import model configs, weights, tokenizers, or configs into a project.',
         'GPU Watcher: create monitoring environments, pair the official agent, read reported GPUs and pending-job eligibility, and revoke access.',
         'Notifications: review GPU, runtime, eligibility, and hardware events; preferences affect new notifications only.',
-        'Setup & System: setup checklist, diagnostics checks, admin host information, and production security diagnosis.',
+        'Setup & System: browser and connected compute hardware, setup checklist, admin instance diagnostics, and production security diagnosis.',
         'Settings: profile, password, sessions, resources, audit log, data export, and account deletion.',
         'Help Center: search guides, options, and error messages and jump to the matching lesson.',
       ],
@@ -5563,7 +5563,7 @@ const CUSTOM_GUIDES: Record<string, TutorialGuideStep[]> = {
   'security-roles-and-access': [
     {
       title: 'Know the four access levels',
-      text: 'Public sees availability and version only. Users work with their own projects. Administrators and the owner can read host hardware, diagnostics, and the security audit. The owner manages roles.',
+      text: 'Public sees availability and version only. Users work with their own projects and connected compute. Administrators and the owner can read instance diagnostics and the security audit. The owner manages roles.',
       clickTarget: {
         label: 'Setup & System',
         where: 'Sidebar → Operate → Setup & System',

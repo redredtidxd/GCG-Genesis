@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
@@ -30,6 +31,21 @@ async def event_stream(
     after_id: int = Query(default=0, ge=0),
 ) -> None:
     settings = get_settings()
+    # Reject cross-site WebSocket handshakes (cross-site WebSocket hijacking).
+    origin = websocket.headers.get("origin")
+    if origin:
+        normalized_origin = origin.rstrip("/").lower()
+        allowed = {item.rstrip("/").lower() for item in settings.allowed_origins_list}
+        host = (websocket.headers.get("host") or "").strip().lower()
+        parsed_origin = urlparse(origin)
+        same_host = bool(
+            host
+            and parsed_origin.netloc.lower() == host
+            and parsed_origin.scheme in {"http", "https"}
+        )
+        if normalized_origin not in allowed and not same_host:
+            await websocket.close(code=4403)
+            return
     token = websocket.cookies.get(settings.session_cookie_name)
     resolved = resolve_session(db, token)
     if resolved is None:

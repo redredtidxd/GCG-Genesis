@@ -22,6 +22,20 @@ description, not a legal opinion or a compliance certification.
 Secrets (raw passwords, raw tokens, SMTP password) are not stored in plain text in the
 database. SMTP credentials are configuration in the environment file, not in the database.
 
+## Hardware categories and privacy
+
+Genesis keeps three hardware categories separate and never presents one as another:
+
+1. **Hosting-server hardware** (the Genesis VPS): only admin/owner can read it through the
+   operator endpoints (`/system/hardware`, `/system/diagnostics`, `/system/security`). Regular
+   users never receive server CPU, RAM, disk, OS, kernel, PyTorch, CUDA or GPU details from any
+   backend response, including `/training/capabilities`. The Setup & System page shows regular
+   users only browser-reported hints (platform, logical threads, approximate memory) and compute
+   they connected to their own account, with a link to connect a computer.
+2. **Local computer hardware:** reported only by an official agent the user installs and pairs.
+3. **Remote worker / compute environment hardware:** reported by an authorized worker or GPU
+   Watcher agent and visible only to its owning account.
+
 ## Where data is stored and who can access it
 
 - Database and artifact root are on the Genesis server or mounted storage you control.
@@ -61,6 +75,11 @@ Genesis itself does not send analytics or data to GCG.
   modified by the pipeline. Pipeline artifacts are immutable JSONL files.
 - Checkpoints are verified archives with SHA-256 checksums. They are stored in the
   artifact store until deleted or removed by retention policies (pinning protects them).
+- The desktop app / Compute Agent explains in its UI and on the Download Desktop App page what it
+  shares (paired hardware, heartbeats, isolated probe progress/results), that it never reads
+  personal files, history, passwords or credentials, cannot run arbitrary commands, and never
+  enables Windows auto-start without consent. Users can pause/stop/disconnect or uninstall it,
+  and revoke the worker in Genesis at any time.
 - Exports (`GET /api/v1/auth/account/export`) are owner-scoped JSON generated on request.
   They exclude password hashes, token hashes, CSRF secrets, and artifact file bytes.
 - Application logs contain error codes and job metadata; they do not log passwords,

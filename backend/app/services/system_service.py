@@ -523,7 +523,7 @@ def build_diagnostics(db: Session, owner_id: str) -> DiagnosticsResponse:
             detail=(
                 f"{environments_connected} of {environments_total} connected compute environment(s)."
                 if environments_total
-                else "No external compute environment is connected (local CPU/GPU remains available)."
+                else "No external compute environment is connected."
             ),
             action=None if environments_connected else "Connect Google Colab or a remote GPU agent.",
             action_path=None if environments_connected else "/compute",

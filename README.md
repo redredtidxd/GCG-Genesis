@@ -10,7 +10,7 @@ Manager**, shared platform services), and the learning center. The current versi
 **v0.9.0 — Usable Platform Release** (pre-1.0.0).
 
 v0.9.0 completes the platform for real use: full accounts (registration, recovery,
-email verification, sessions, export/delete), real local hardware detection and diagnostics,
+email verification, sessions, export/delete), browser/connected compute hardware and diagnostics,
 a verified first-run checklist, a Help Center with a structured tutorial for every function
 and tooltips on training parameters, the desktop client in `desktop/`, deployment assets in
 `deploy/`, and a non-destructive integration into `panelcosasservidor` v1. Google Colab uses
@@ -72,6 +72,8 @@ monitoring-only and never starts training jobs.
 
 - **Standalone Compute Agent** - a small agent that runs on a computer you own without the full Genesis application or PostgreSQL. It pairs with a one-time, expiring pairing code, reports real CPU, RAM, GPU, driver, CUDA, PyTorch, and runtime data, and runs only the owner-authorized isolated jobs that you send from Genesis. Full guide: [docs/COMPUTE_AGENT.md](docs/COMPUTE_AGENT.md).
 - **Workers page integration** - Add Worker wizard (identity, pairing code, device pairing, hardware verification), single-use pairing codes with regeneration, worker lifecycle controls, hardware compatibility checks, remote agent jobs with progress/results/cancellation, and a Download Official Agent panel with OS selector, requirements, install steps, version, release notes, and SHA-256 checksums. Raw worker tokens are never shown in the UI.
+- **Download Desktop App page (`/download`)** - Linked from the sidebar, Overview, Settings, Setup & System, GPU Watcher and Workers. Detects the visitor OS, offers only published Windows/Linux packages (clearly reporting macOS as unsupported), and explains what the agent shares, what it never accesses, and how to disconnect or revoke it. Installing is optional for browser-only users.
+- **Security hardening (2026-12-27 audit)** - Host hardware removed from `/training/capabilities` for regular users, arbitrary server `source_path` restricted to operators/configured root, WebSocket Origin validation, CSP for the served frontend, Docker forwarded-IP trust tightened, and `docs/SECURITY_AUDIT.md`, `docs/REDAI_WEB_INTEGRATION.md` (future design only, not implemented) and `deploy/nginx/genesis.conf.example` added.
 - **Training Center integration** - compatibility checks for RAM, VRAM, PyTorch, and CUDA; only owner-assigned compatible workers can receive authorized remote jobs; nothing starts automatically.
 - **Verified updates** - the agent can check for updates, download the matching platform artifact, verify the release SHA-256 and artifact identity, and never execute an unverified update.
 - **Release automation** - `.github/workflows/agent-release.yml` builds Windows installer/portable ZIP and Linux `.deb`/tarball, smoke-tests binaries and packages, generates `SHA256SUMS.txt`, `agent-release-metadata.json`, and `RELEASE_NOTES.md`, and publishes a GitHub Release on `agent-v*` tags.
@@ -81,8 +83,9 @@ monitoring-only and never starts training jobs.
 
 - **Role permissions in the backend** — public, authenticated user, administrator and owner.
   Server hardware, diagnostics, security audit and user administration are admin/owner-only at the
-  API level (anonymous 401, regular user 403). Setup & System shows only public status to regular
-  users; the owner manages roles in Settings.
+  API level (anonymous 401, regular user 403). Setup & System shows regular users only their own
+  browser hints, connected compute, setup checklist, and public status, never hosting-server
+  hardware; the owner manages roles in Settings.
 - **Production HTTP/HTTPS diagnosis** — Setup & System > Production security diagnosis checks
   HTTPS, Secure cookies, docs exposure, admin endpoint protection and sensitive data exposure. An
   HTTP deployment is clearly marked **not fully secure**; HTTP is not adequate for credentials on a
@@ -110,9 +113,11 @@ deletion. Every account owns isolated projects, models, datasets, jobs, checkpoi
 - **Overview dashboard** — real owner-scoped counts and panels for projects, models, datasets,
   storage, active training jobs, verified checkpoints, experiments, GPU Watcher environments,
   and available GPUs.
-- **Setup & System (v0.9.0)** — `/system` shows real local hardware (CPU, RAM, disk, PyTorch,
-  CUDA, GPUs, FP16/BF16 capability), real diagnostics, and a first-run checklist that marks a
-  step verified only when backend checks confirm it. `/onboarding` opens the same checklist.
+- **Setup & System (v0.9.0)** — `/system` shows limited browser-reported device details, the
+  user's connected Workers (real CPU, RAM, GPU, CUDA, and PyTorch) and GPU Watcher environments
+  (Colab/local/remote monitoring agents), plus administrator-only instance diagnostics and a
+  first-run checklist. Hosting-server hardware is never presented as the user's device.
+  `/onboarding` opens the same checklist.
 - **Help Center (v0.9.0)** — `/help` provides searchable, categorized documentation. Every
   guide covers what the function is, why it exists, when to use it, prerequisites, how it works,
   options, steps, a practical example, expected result, errors and fixes, and related

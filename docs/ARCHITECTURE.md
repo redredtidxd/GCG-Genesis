@@ -304,8 +304,10 @@ The standalone Checkpoints page and Overview checkpoint summary remain explanato
 
 - **Process boundary.** PyTorch stays worker-side. `app.engine.training` and the training worker
   are imported lazily; ordinary API startup and API routes do not import `torch`. The
-  `/training/capabilities` route detects hardware through a lazy engine import and reports
-  `torch_installed=false` when PyTorch is absent.
+  `/training/capabilities` route detects hardware through a lazy engine import only for
+  admin/owner roles and reports `torch_installed=false` when PyTorch is absent. Regular users
+  receive the static strategy/precision catalog with `hardware=null`, `torch_installed=null`
+  and `cuda_available=null`; their hardware view comes from their own paired workers.
 - **Engine modules** (`app/engine/training/`): `TrainingEngine` (real training loop),
   `TrainerRegistry` (strategy adapters), `TrainingConfig` (extended M0 contract: device,
   `allow_cpu_fallback`, `max_epochs`, `logging_interval_steps`, `sft_completion_only`),

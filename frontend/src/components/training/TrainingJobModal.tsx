@@ -223,14 +223,16 @@ export function TrainingJobModal({
     { key: 'adamw', display_name: 'AdamW', description: null },
   ];
   const precisions = capabilities?.precisions ?? FALLBACK_PRECISIONS;
-  const hardware = capabilities?.hardware ?? null;
 
-  const cudaDevices = (hardware?.devices ?? [])
-    .filter((device) => device.kind === 'cuda')
-    .map((device) => device.device);
-  const deviceOptions = Array.from(
-    new Set(['auto', 'cpu', ...cudaDevices, ...(cudaDevices.length === 0 ? ['cuda'] : []), form.device]),
+  const onlineCompatibleWorkers = workerCompat.filter(
+    (item) => item.compatible && item.online,
   );
+  const cudaReadyWorkers = onlineCompatibleWorkers.filter(
+    (item) => item.cuda_available && item.gpu_count > 0,
+  );
+  const cudaCheckReady = !workerCompatLoading && !workerCompatError;
+  const cudaUnavailable = cudaCheckReady && cudaReadyWorkers.length === 0;
+  const deviceOptions = Array.from(new Set(['auto', 'cpu', 'cuda', form.device]));
 
   useEffect(() => {
     if (!open) return;
@@ -612,8 +614,13 @@ export function TrainingJobModal({
     if (form.precision === 'fp16' && form.device === 'cpu') {
       next.precision = 'FP16 is not supported on CPU. Choose fp32 or bf16, or select a CUDA device.';
     }
-    if (form.device.startsWith('cuda') && hardware && !hardware.cuda_available && !form.allowCpuFallback) {
-      next.device = 'CUDA is not available on this worker. Enable CPU fallback explicitly or choose CPU.';
+    if (
+      form.device.startsWith('cuda') &&
+      cudaUnavailable &&
+      !form.allowCpuFallback
+    ) {
+      next.device =
+        'No online compatible worker reports CUDA. Connect or start a GPU worker, enable explicit CPU fallback, or choose CPU.';
     }
 
     setErrors(next);
@@ -1284,9 +1291,9 @@ export function TrainingJobModal({
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
-              label={<>Requested device <InfoTip text="auto selects CUDA only when genuinely available on the worker, otherwise CPU with a visible reason. CUDA is never assumed." article="training-parameters" /></>}
+              label={<>Requested device <InfoTip text="auto selects CUDA only when genuinely available on the assigned worker, otherwise CPU with a visible reason. CUDA is never assumed." article="training-parameters" /></>}
               error={fieldError('device')}
-              hint="auto selects cuda:0 when genuinely available, otherwise CPU with a visible reason."
+              hint="auto selects CUDA only when the worker genuinely reports it, otherwise CPU with a visible reason."
             >
               <Select
                 value={form.device}
@@ -1301,11 +1308,13 @@ export function TrainingJobModal({
                 {deviceOptions.map((device) => (
                   <option key={device} value={device}>
                     {device === 'auto'
-                      ? 'Auto detect (CUDA if available, else CPU)'
+                      ? 'Auto detect (CUDA on a compatible worker, else CPU)'
                       : device === 'cpu'
                         ? 'CPU'
-                        : device === 'cuda' && !cudaDevices.includes('cuda')
-                          ? 'CUDA (not detected on this host)'
+                        : device === 'cuda'
+                          ? cudaReadyWorkers.length > 0
+                            ? 'CUDA (compatible GPU worker available)'
+                            : 'CUDA (no compatible GPU worker detected)'
                           : device}
                   </option>
                 ))}
@@ -1367,28 +1376,33 @@ export function TrainingJobModal({
             )}
           </div>
           <div className="rounded-md border border-line bg-canvas px-3.5 py-3 text-[11.5px] leading-5 text-muted">
-            <p className="font-medium text-ink">Detected on this Genesis host</p>
+            <p className="font-medium text-ink">Hardware reported by your workers</p>
             <p className="mt-1">
-              {hardware?.message ?? 'Hardware detection is loading from the backend capabilities endpoint.'}
+              Device and precision are validated against the worker that runs the job. Genesis does
+              not use the hosted server or browser-detected CPU/RAM as your training hardware.
+              Connect a worker in Workers to add verified CPU or CUDA capacity; GPU Watcher
+              environments are monitoring-only.
             </p>
-            <p className="mt-1 font-mono text-[10.5px] text-faint">
-              torch {hardware?.torch_version ?? 'not installed'} · CUDA{' '}
-              {hardware?.cuda_available
-                ? `${hardware.cuda_version ?? 'available'} (${hardware.cuda_device_count} device(s))`
-                : 'not available'}
-              {hardware?.devices?.length
-                ? ` · available: ${hardware.devices.map((device) => device.device).join(', ')}`
-                : ''}
-            </p>
+            {cudaReadyWorkers.length > 0 ? (
+              <p className="mt-1 font-mono text-[10.5px] text-faint">
+                {cudaReadyWorkers.length} online compatible CUDA{' '}
+                {cudaReadyWorkers.length === 1 ? 'worker' : 'workers'}:{' '}
+                {cudaReadyWorkers.map((worker) => worker.display_name).join(', ')}
+              </p>
+            ) : cudaCheckReady ? (
+              <p className="mt-1 font-mono text-[10.5px] text-faint">
+                No online compatible CUDA worker is currently available.
+              </p>
+            ) : null}
           </div>
           {form.precision === 'fp16' && form.device === 'cpu' ? (
             <Alert variant="warning">FP16 is not supported on CPU. Choose FP32/BF16 or a CUDA device.</Alert>
           ) : null}
-          {form.device.startsWith('cuda') && hardware && !hardware.cuda_available ? (
+          {form.device.startsWith('cuda') && cudaUnavailable ? (
             <Alert variant={form.allowCpuFallback ? 'info' : 'warning'}>
               {form.allowCpuFallback
-                ? 'CUDA is not available on this host. Because CPU fallback is explicitly enabled, the worker will record a visible fallback to CPU before training starts.'
-                : 'CUDA is not available on this host. The worker will fail with an explicit CUDA-unavailable error unless you enable CPU fallback or choose CPU.'}
+                ? 'No online compatible worker currently reports CUDA. Because CPU fallback is explicitly enabled, the worker will record a visible fallback to CPU before training starts.'
+                : 'No online compatible worker currently reports CUDA. The worker will fail with an explicit CUDA-unavailable error unless you enable CPU fallback or choose CPU.'}
             </Alert>
           ) : null}
           <p className="text-[11px] leading-4 text-faint">

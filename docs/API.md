@@ -20,8 +20,8 @@ unless `GENESIS_EXPOSE_DOCS=true`.
 | --- | --- | --- | --- |
 | GET | `/health` | none | Real health: service, version, database status |
 | GET | `/status` | public | Minimal public service status: available, service, version |
-| GET | `/system/hardware` | admin/owner | Real local hardware: CPU, RAM, disk, PyTorch, CUDA, GPUs, capabilities |
-| GET | `/system/diagnostics` | admin/owner | Real configuration checks: database, storage, local hardware, email, registration, workers, compute, security |
+| GET | `/system/hardware` | admin/owner | Admin-only operator diagnostics for the hosting process (CPU, RAM, disk, PyTorch, CUDA, GPUs). The web UI never presents these values as the user's device; user hardware comes from browser hints and connected Workers/GPU Watcher agents. |
+| GET | `/system/diagnostics` | admin/owner | Configuration checks: database, storage, backend runtime, email, registration, workers, compute, security |
 | GET | `/system/security` | admin/owner | Production security diagnosis: HTTPS, Secure cookies, docs exposure, admin endpoints, sensitive exposure, production config, CSRF/session controls |
 | GET | `/admin/users` | owner | List accounts and roles |
 | PATCH | `/admin/users/{id}/role` | owner + CSRF | Set an account role to `user` or `admin` (owner role cannot be reassigned) |
@@ -72,7 +72,7 @@ Production rejects `console` at configuration time.
 
 | Group | Main paths | Notes |
 | --- | --- | --- |
-| Training | `GET/POST /training/jobs`, `GET /training/capabilities`, `POST /training/jobs/{id}/start`, `/cancel`, `/retry`, `/resume`, `/checkpoints` | Real PyTorch worker execution; jobs start only when requested |
+| Training | `GET/POST /training/jobs`, `GET /training/capabilities`, `POST /training/jobs/{id}/start`, `/cancel`, `/retry`, `/resume`, `/checkpoints` | Real PyTorch worker execution; jobs start only when requested. `/training/capabilities` returns host hardware/runtime only to admin/owner; regular users receive `hardware: null`, `torch_installed: null`, `cuda_available: null` and use their own workers for hardware details. |
 | Metrics | `GET /training/jobs/{id}/metrics`, `/errors`, `/events` | Real stored metrics and explicit errors |
 | Checkpoints | `GET /training/checkpoints`, `GET /training/checkpoints/{id}`, `POST /verify`, `/pin`, `/resume`, `DELETE` (with `confirm=true`), `GET /training/checkpoints/storage` | Full resumable vs weights-only; checksum verification |
 | Experiments | `GET/POST /experiments`, `GET /experiments/{id}`, `/compare` | Group and compare runs |
@@ -137,7 +137,9 @@ Worker-authenticated protocol endpoints (bearer worker token):
 `POST /imports/scan`, `POST /imports/preview`, `POST /imports/execute`, `GET /imports/{id}`,
 `POST /imports/{id}/verify`, `GET /imports/{id}/report`, and the read-only
 `GET /unexus/project` view. Sources are opened read-only; unsafe pickle checkpoints are
-never deserialized.
+never deserialized. A regular user may only scan `GENESIS_UNEXUS_SOURCE_DIR` or paths inside it;
+an arbitrary server `source_path` is admin/owner-only when no source root is configured, and must
+stay inside the configured root when one exists (HTTP 403 `source_path_not_allowed` otherwise).
 
 ## Local operations
 

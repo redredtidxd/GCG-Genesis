@@ -1118,13 +1118,13 @@ const APP_PAGE_VISUALS: Partial<Record<TutorialVisualKey, AppPageSpec>> = {
     title: 'Setup & System',
     action: 'Run checks again',
     panels: [
-      { title: 'Setup checklist', chips: ['Create project', 'Connect compute', 'Start training', 'Mark setup complete'] },
-      { title: 'Diagnostics checks', rows: ['Live platform checks with pass / warning / fail reasons', 'Hardware summary (admin and owner only)'] },
+      { title: 'Your device and connected compute', rows: ['Browser-reported platform, threads, memory', 'Connected Workers and GPU Watcher environments'] },
+      { title: 'Setup checklist and diagnostics', rows: ['Required and optional setup steps', 'Instance diagnostics (admin and owner only)'] },
     ],
     callouts: [
-      ['Run checks again', 'Refreshes live diagnostics and hardware reports.'],
+      ['Run checks again', 'Refreshes browser details, connected compute, and administrator diagnostics.'],
       ['Mark setup complete', 'Available once required checks are done.'],
-      ['Access control', 'Admin-only host data is protected by the API, not just hidden.'],
+      ['Access control', 'Admin-only endpoints are protected by the API, not just hidden.'],
     ],
   },
   notifications: {
