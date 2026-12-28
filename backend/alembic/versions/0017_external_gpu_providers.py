@@ -33,15 +33,20 @@ OLD_CHECK = "provider IN (" + ", ".join(f"'{item}'" for item in OLD_PROVIDERS) +
 NEW_CHECK = "provider IN (" + ", ".join(f"'{item}'" for item in NEW_PROVIDERS) + ")"
 
 
-def _batch_recreate() -> str:
-    # SQLite needs table recreation for constraint changes; PostgreSQL uses native ALTER TABLE.
-    return "always" if op.get_bind().dialect.name == "sqlite" else "auto"
-
-
 def _swap_check(check_sql: str) -> None:
-    with op.batch_alter_table("compute_environments", recreate=_batch_recreate()) as batch:
-        batch.drop_constraint(CONSTRAINT, type_="check")
-        batch.create_check_constraint(CONSTRAINT, check_sql)
+    if op.get_bind().dialect.name == "sqlite":
+        # SQLite cannot ALTER a CHECK constraint, so recreate the table.
+        with op.batch_alter_table("compute_environments", recreate="always") as batch:
+            batch.drop_constraint(CONSTRAINT, type_="check")
+            batch.create_check_constraint(CONSTRAINT, check_sql)
+        return
+    # Use raw DDL on PostgreSQL so the naming convention does not double the prefix.
+    op.execute(sa.text(f"ALTER TABLE compute_environments DROP CONSTRAINT IF EXISTS {CONSTRAINT}"))
+    op.execute(
+        sa.text(
+            f"ALTER TABLE compute_environments ADD CONSTRAINT {CONSTRAINT} CHECK ({check_sql})"
+        )
+    )
 
 
 def upgrade() -> None:
