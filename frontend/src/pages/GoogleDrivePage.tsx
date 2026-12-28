@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Cloud,
   Copy,
+  Database,
   Download,
   FileJson,
   FileText,
@@ -28,10 +29,11 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/context/ToastContext';
-import { ApiError, driveApi, projectsApi } from '@/lib/api';
+import { ApiError, datasetsApi, driveApi, projectsApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import type {
+  DatasetSummary,
   DriveFileItem,
   DriveFileListResponse,
   DriveImportResponse,
@@ -62,6 +64,7 @@ function itemIcon(item: DriveFileItem) {
   if (item.is_folder) return Folder;
   if (item.kind === 'tokenizer' || item.kind === 'config') return FileJson;
   if (item.kind === 'model') return HardDriveDownload;
+  if (item.kind === 'dataset') return Database;
   return FileText;
 }
 
@@ -71,9 +74,22 @@ const KIND_OPTIONS = [
   { value: 'model', label: 'Model weights' },
   { value: 'tokenizer', label: 'Tokenizers' },
   { value: 'config', label: 'Configs' },
+  { value: 'dataset', label: 'Datasets' },
 ] as const;
 
-const IMPORTABLE = new Set(['safetensors', 'bin', 'pt', 'pth', 'gguf', 'onnx', 'json']);
+const IMPORTABLE = new Set([
+  'safetensors',
+  'bin',
+  'pt',
+  'pth',
+  'gguf',
+  'onnx',
+  'json',
+  'jsonl',
+  'ndjson',
+  'csv',
+  'txt',
+]);
 
 export function GoogleDrivePage() {
   const { push } = useToast();
@@ -99,6 +115,9 @@ export function GoogleDrivePage() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
+  const [datasetId, setDatasetId] = useState('');
+  const [datasetVersion, setDatasetVersion] = useState('v0.1');
   const [importingId, setImportingId] = useState<string | null>(null);
   const [imports, setImports] = useState<DriveImportResponse[]>([]);
   const lastMessageRef = useRef<string | null>(null);
@@ -163,6 +182,23 @@ export function GoogleDrivePage() {
   }, []);
 
   const connected = Boolean(status?.configured && status?.connected);
+
+  useEffect(() => {
+    if (!connected) {
+      setDatasets([]);
+      return;
+    }
+    const controller = new AbortController();
+    datasetsApi
+      .list({ limit: 100, signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setDatasets(response.items);
+        setDatasetId((current) => current || response.items[0]?.id || '');
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [connected]);
 
   useEffect(() => {
     if (!connected) {
@@ -280,11 +316,21 @@ export function GoogleDrivePage() {
   };
 
   const handleImport = async (item: DriveFileItem) => {
+    if (item.kind === 'dataset' && !datasetId) {
+      push({
+        kind: 'error',
+        title: 'Select a target dataset',
+        description: 'Choose the Genesis dataset that receives this Drive file before importing.',
+      });
+      return;
+    }
     setImportingId(item.id);
     try {
       const result = await driveApi.importFile({
         file_id: item.id,
-        project_id: projectId || undefined,
+        project_id: item.kind === 'dataset' ? undefined : projectId || undefined,
+        dataset_id: item.kind === 'dataset' ? datasetId : undefined,
+        dataset_version: item.kind === 'dataset' ? datasetVersion.trim() || 'v0.1' : undefined,
         version: 'v0.1',
       });
       lastMessageRef.current = result.message;
@@ -319,7 +365,7 @@ export function GoogleDrivePage() {
       <PageHeader
         eyebrow="Integrations"
         title="Google Drive"
-        description="Connect a Google account with read-only Drive access, browse folders, search model files, and import them into Genesis."
+        description="Connect a Google account with read-only Drive access, browse folders, import model files as artifacts or models, and import training datasets into Dataset Manager."
         actions={
           <Button variant="secondary" onClick={refresh} loading={statusLoading || filesLoading}>
             <RefreshCw size={14} aria-hidden="true" />
@@ -502,16 +548,16 @@ export function GoogleDrivePage() {
                     Drive explorer
                   </h2>
                   <p className="mt-1 text-[12px] leading-5 text-muted">
-                    Browse folders or search files. Supported model formats:{' '}
+                    Browse folders or search files. Supported model and dataset formats:{' '}
                     {supportedFormats.length > 0
                       ? supportedFormats.map((format) => `.${format}`).join(', ')
-                      : '.safetensors, .bin, .pt, .pth, .gguf, .onnx, .json'}
+                      : '.safetensors, .bin, .pt, .pth, .gguf, .onnx, .json, .jsonl, .ndjson, .csv, .txt'}
                     .
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <label className="flex items-center gap-2 text-[11.5px] text-muted">
-                    Import target project
+                    Model config project
                     <select
                       value={projectId}
                       onChange={(event) => setProjectId(event.target.value)}
@@ -525,6 +571,30 @@ export function GoogleDrivePage() {
                         </option>
                       ))}
                     </select>
+                  </label>
+                  <label className="flex items-center gap-2 text-[11.5px] text-muted">
+                    Dataset target
+                    <select
+                      value={datasetId}
+                      onChange={(event) => setDatasetId(event.target.value)}
+                      className="control h-8 max-w-[220px] text-[12px]"
+                      aria-label="Target dataset for Drive dataset imports"
+                    >
+                      <option value="">Select a dataset</option>
+                      {datasets.map((dataset) => (
+                        <option key={dataset.id} value={dataset.id}>
+                          {dataset.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      value={datasetVersion}
+                      onChange={(event) => setDatasetVersion(event.target.value)}
+                      className="control h-8 w-[92px] text-[12px]"
+                      aria-label="New dataset version label"
+                      placeholder="v0.1"
+                      maxLength={24}
+                    />
                   </label>
                   <Link
                     to="/model-studio"
@@ -683,7 +753,15 @@ export function GoogleDrivePage() {
                             )}
                           </td>
                           <td className="px-4 py-2.5">
-                            <Badge tone={item.is_folder ? 'outline' : item.kind === 'model' ? 'accent' : 'outline'}>
+                            <Badge
+                              tone={
+                                item.is_folder
+                                  ? 'outline'
+                                  : item.kind === 'model' || item.kind === 'dataset'
+                                    ? 'accent'
+                                    : 'outline'
+                              }
+                            >
                               {item.format}
                             </Badge>
                           </td>
@@ -719,7 +797,7 @@ export function GoogleDrivePage() {
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[11px] text-faint">
                                 <AlertTriangle size={12} aria-hidden="true" />
-                                Not a model file
+                                Not importable
                               </span>
                             )}
                           </td>
@@ -764,7 +842,7 @@ export function GoogleDrivePage() {
                   Recent Drive imports
                 </h2>
                 <p className="mt-1 text-[12px] leading-5 text-muted">
-                  Files downloaded into Genesis artifact storage or imported as model configs.
+                  Files downloaded into Genesis artifact storage, imported as model configs, or added as dataset versions in Dataset Manager.
                 </p>
               </div>
               {imports.length > 0 ? <Badge tone="outline">{imports.length} record(s)</Badge> : null}
@@ -774,7 +852,7 @@ export function GoogleDrivePage() {
                 <EmptyState
                   icon={Download}
                   title="No imports yet"
-                  description="Choose a model file in the explorer and select Import. Imported files appear here with their Genesis resource."
+                  description="Choose a model or dataset file in the explorer and select Import. Dataset files require a target dataset above; imported files appear here with their Genesis resource."
                 />
               </div>
             ) : (

@@ -19,6 +19,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import BodyLimitMiddleware, RequestTooLarge, SecurityHeadersMiddleware
 from app.core.migrations import run_migrations
 from app.core.rate_limit import consume as consume_rate_limit
+from app.core.request_limits import classify_request, rate_limit_key
 
 logger = logging.getLogger("genesis.http")
 
@@ -99,30 +100,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 request.headers.get("content-length", "").isdigit()
                 and int(request.headers.get("content-length", "0")) > settings.max_request_bytes
             )
-            limit = (
-                settings.upload_rate_limit_per_minute
-                if is_upload
-                else settings.api_rate_limit_per_minute
+            rule = classify_request(
+                path,
+                api_prefix=settings.api_prefix,
+                settings=settings,
+                is_upload=is_upload,
             )
-            bucket = "upload" if is_upload else "api"
-            allowed, retry_after = consume_rate_limit(f"{bucket}:{client_host}", limit, 60)
-            if not allowed:
-                response = JSONResponse(
-                    status_code=429,
-                    content=error_body("rate_limited", "Too many requests. Try again later."),
-                    headers={"Retry-After": str(retry_after), "X-Request-ID": request_id},
+            if rule is not None:
+                key = rate_limit_key(
+                    rule,
+                    session_cookie=request.cookies.get(settings.session_cookie_name),
+                    client_host=client_host,
+                    authorization=request.headers.get("authorization"),
                 )
-                logger.warning(
-                    "request_rate_limited",
-                    extra={
-                        "request_id": request_id,
-                        "http_method": method,
-                        "http_path": path,
-                        "http_status": 429,
-                        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-                    },
-                )
-                return response
+                allowed, retry_after = consume_rate_limit(key, rule.limit, rule.window_seconds)
+                if not allowed:
+                    response = JSONResponse(
+                        status_code=429,
+                        content=error_body("rate_limited", "Too many requests. Try again later."),
+                        headers={
+                            "Retry-After": str(retry_after),
+                            "X-RateLimit-Bucket": rule.bucket,
+                            "X-Request-ID": request_id,
+                        },
+                    )
+                    logger.warning(
+                        "request_rate_limited",
+                        extra={
+                            "request_id": request_id,
+                            "http_method": method,
+                            "http_path": path,
+                            "http_status": 429,
+                            "rate_limit_bucket": rule.bucket,
+                            "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                        },
+                    )
+                    return response
         origin = request.headers.get("origin")
         if unsafe and origin and origin.rstrip("/") not in settings.allowed_origins_list:
             response = JSONResponse(
@@ -191,7 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID", "Authorization"],
-        expose_headers=["X-Request-ID", "X-Content-SHA256", "Content-Disposition"],
+        expose_headers=["X-Request-ID", "X-Content-SHA256", "Content-Disposition", "Retry-After"],
         max_age=600,
     )
 

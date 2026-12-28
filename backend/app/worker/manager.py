@@ -307,7 +307,7 @@ class WorkerManager:
                 status_code=429,
                 code="worker_rate_limited",
                 message="Too many worker heartbeats. Slow down and retry.",
-                details={"retry_after_seconds": retry_after},
+                headers={"Retry-After": str(retry_after)},
             )
         now = utcnow()
         job_id = payload.current_job_id

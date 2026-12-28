@@ -35,3 +35,7 @@ Nuevo Documento de texto*.txt
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local VPS administration tooling, state, audit logs and agent socket (never publish)
+.vps-admin/
+deploy/vps-admin/

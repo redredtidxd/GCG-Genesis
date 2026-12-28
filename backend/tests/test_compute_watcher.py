@@ -770,9 +770,14 @@ def test_external_gpu_providers_and_public_agent_downloads(client, owner):
     assert script.status_code == 200
     assert "GPU Watcher" in script.text
     assert "gpu_watcher_agent.py" in script.headers.get("content-disposition", "")
+    assert "--list-datasets" in script.text
+    assert "Retry-After" in script.text or "retry_after" in script.text
     notebook = anonymous.get(f"{API}/compute/agent/notebook/colab_genesis_agent.ipynb")
     assert notebook.status_code == 200
     assert "gpu_watcher_agent.py" in notebook.text
+    assert "/api/v1/compute/agent/script/gpu_watcher_agent.py" in notebook.text
+    assert "GENESIS_DATASET_ID" in notebook.text
+    assert "drive.readonly" in notebook.text
     assert notebook.json()["nbformat"] == 4
 
 

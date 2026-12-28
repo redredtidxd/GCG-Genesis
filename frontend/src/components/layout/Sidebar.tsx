@@ -208,6 +208,14 @@ function SidebarContent({
           <span>Usable Platform</span>
           <span>v0.9.1</span>
         </div>
+        <div className="mt-2 flex items-center gap-3 text-[10.5px] text-faint">
+          <Link to="/privacy" className="underline-offset-2 hover:text-subtle hover:underline">
+            Privacy
+          </Link>
+          <Link to="/terms" className="underline-offset-2 hover:text-subtle hover:underline">
+            Terms
+          </Link>
+        </div>
       </div>
     </>
   );

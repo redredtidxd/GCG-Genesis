@@ -12,6 +12,7 @@ import { CheckpointsPage } from '@/pages/CheckpointsPage';
 import { ComputePage } from '@/pages/ComputePage';
 import { HelpCenterPage } from '@/pages/HelpCenterPage';
 import { GoogleDrivePage } from '@/pages/GoogleDrivePage';
+import { LegalPage } from '@/pages/LegalPage';
 import { SystemPage } from '@/pages/SystemPage';
 import { TutorialPage } from '@/pages/TutorialPage';
 import { TutorialLessonPage } from '@/pages/TutorialLessonPage';
@@ -131,6 +132,12 @@ function UserApp() {
 
 export default function App() {
   const location = useLocation();
+  if (location.pathname === '/privacy') {
+    return <LegalPage kind="privacy" />;
+  }
+  if (location.pathname === '/terms') {
+    return <LegalPage kind="terms" />;
+  }
   if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) {
     return <AdminApp />;
   }

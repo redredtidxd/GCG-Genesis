@@ -13,11 +13,19 @@ from . import AGENT_VERSION
 
 
 class AgentApiError(Exception):
-    def __init__(self, message: str, *, status: int | None = None, code: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        code: str | None = None,
+        retry_after: int | None = None,
+    ):
         super().__init__(message)
         self.message = message
         self.status = status
         self.code = code
+        self.retry_after = retry_after
 
 
 class AgentApi:
@@ -78,6 +86,13 @@ class AgentApi:
         except urllib.error.HTTPError as exc:
             status = exc.code
             code = None
+            retry_after = None
+            try:
+                raw_retry = exc.headers.get("Retry-After") if exc.headers else None
+                if raw_retry and raw_retry.strip().isdigit():
+                    retry_after = max(1, int(raw_retry.strip()))
+            except Exception:
+                retry_after = None
             message = f"Genesis returned HTTP {status}."
             try:
                 parsed = json.loads(exc.read().decode("utf-8"))
@@ -95,7 +110,9 @@ class AgentApi:
                             message = str(first.get("msg") or message)
             except Exception:
                 pass
-            raise AgentApiError(message, status=status, code=code) from None
+            raise AgentApiError(
+                message, status=status, code=code, retry_after=retry_after
+            ) from None
         except urllib.error.URLError as exc:
             reason = getattr(exc, "reason", exc)
             raise AgentApiError(f"Cannot reach Genesis at {self.base_url}: {reason}") from None

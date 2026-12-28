@@ -228,3 +228,22 @@ class ComputeEventResponse(BaseModel):
 class ComputeEventListResponse(BaseModel):
     items: list[ComputeEventResponse]
     total: int
+
+
+class AgentDatasetItem(BaseModel):
+    dataset_id: str
+    dataset_name: str
+    dataset_identifier: str
+    version_id: str
+    version: str
+    format: str
+    source_filename: str
+    byte_size: int
+    sha256: str
+    record_count: int
+    created_at: UtcDatetime
+
+
+class AgentDatasetListResponse(BaseModel):
+    items: list[AgentDatasetItem]
+    total: int

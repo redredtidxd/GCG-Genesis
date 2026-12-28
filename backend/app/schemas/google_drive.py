@@ -28,7 +28,7 @@ class DriveConnectResponse(BaseModel):
 class DriveFileItem(BaseModel):
     id: str
     name: str
-    kind: Literal["folder", "model", "tokenizer", "config", "other"]
+    kind: Literal["folder", "model", "tokenizer", "config", "dataset", "other"]
     format: str
     mime_type: str
     size_bytes: int | None = None
@@ -51,6 +51,10 @@ class DriveFileListResponse(BaseModel):
 class DriveImportRequest(BaseModel):
     file_id: str = Field(min_length=1, max_length=255)
     project_id: str | None = Field(default=None, max_length=64)
+    dataset_id: str | None = Field(default=None, max_length=64)
+    dataset_version: str | None = Field(default=None, max_length=24)
+    text_field: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=500)
     model_name: str | None = Field(default=None, max_length=80)
     model_identifier: str | None = Field(default=None, max_length=80)
     model_series: str = Field(default="U", max_length=16)

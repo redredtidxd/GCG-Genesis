@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     redis_url: str = ""
     api_rate_limit_per_minute: int = Field(default=600, ge=1, le=100_000)
     upload_rate_limit_per_minute: int = Field(default=30, ge=1, le=10_000)
+    auth_rate_limit_per_minute: int = Field(default=120, ge=1, le=10_000)
+    oauth_rate_limit_per_minute: int = Field(default=60, ge=1, le=10_000)
+    public_rate_limit_per_minute: int = Field(default=240, ge=1, le=100_000)
+    agent_rate_limit_per_minute: int = Field(default=1200, ge=1, le=100_000)
 
     # Application log files with rotation (read by the admin console without journald access).
     log_dir: str = ""

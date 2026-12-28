@@ -27,13 +27,27 @@
   temporary token in memory only and never stores Google credentials or cookies.
 - The notebook cell downloads the current agent script from the Genesis URL, so it does not
   embed a stale copy.
+- Optional dataset download: after pairing, the agent can list dataset versions owned by the
+  Genesis account that created the environment (`GET /api/v1/compute/agent/datasets`) and
+  download one version the user selects (`GET /api/v1/compute/agent/datasets/{id}/download`)
+  into `./genesis_dataset/`. You can set `GENESIS_DATASET_ID` in the notebook or pass
+  `--dataset dataset_id`, `dataset_id/version_id`, or a list number. Access is owner-scoped and
+  uses the temporary agent bearer token.
+- Google Drive stays read-only (`drive.readonly`). Datasets imported from Drive into Genesis
+  Dataset Manager can be downloaded into the runtime; Genesis cannot upload results back to
+  Drive, so export results manually if you need them outside the runtime.
+- Rate limits: heartbeats use a separate per-token bucket. On 429 the agent honors
+  `Retry-After` with progressive backoff, and stops after 8 consecutive failures instead of
+  retrying forever. Workers and Compute Agent follow the same bounded backoff.
 
 ## What is NOT implemented
 
 **Automatic training job execution on Colab or Kaggle is not implemented.** Google does not
 offer a public API to fully control Colab runtimes, so the GPU Watcher agent intentionally
-does not accept remote commands, download datasets, install training dependencies, or run jobs.
-The environment appears in GPU Watcher as monitored hardware only.
+does not accept remote commands, install training dependencies, modify training files, or run
+training jobs. Dataset download into the runtime requires an explicit user selection.
+The environment appears in GPU Watcher as monitored hardware only, and a disconnected or
+expired session never shows a GPU as available.
 
 For real isolated training or hardware jobs on a rented GPU cloud server or your own machine,
 use **Workers → Add Worker** and **Genesis Compute Agent**. The Workers wizard shows a copyable
@@ -59,7 +73,8 @@ a Workers code and runs the agent headless with `--run`.
 
 ## Verification performed
 
-The backend tests cover the new provider values and public notebook/script downloads with
-synthetic requests. The real Windows agent pairing flow against production was tested
-previously. A real Colab/Kaggle runtime and real rented GPU cloud accounts require your own
-accounts and credentials; follow the steps above and check GPU Watcher.
+The backend tests cover provider values, public notebook/script downloads, the dataset agent
+endpoints with owner isolation, and agent backoff/retry limits using synthetic requests and
+mocks (no real Google/Colab connection). A real Colab/Kaggle runtime, real Google Drive OAuth,
+and real rented GPU cloud accounts require your own accounts and credentials; follow the steps
+above and check GPU Watcher.

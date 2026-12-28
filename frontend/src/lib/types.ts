@@ -2347,7 +2347,7 @@ export interface AdminUserListResponse {
   total: number;
 }
 
-export type DriveItemKind = 'folder' | 'model' | 'tokenizer' | 'config' | 'other';
+export type DriveItemKind = 'folder' | 'model' | 'tokenizer' | 'config' | 'dataset' | 'other';
 export type DriveImportStatus = 'not_imported' | 'imported' | 'failed';
 
 export interface DriveStatus {

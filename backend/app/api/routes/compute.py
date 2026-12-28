@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import CsrfAuth, CurrentAuth, DbSession
 from app.schemas.compute import (
+    AgentDatasetListResponse,
     AgentDisconnectRequest,
     AgentDisconnectResponse,
     AgentHeartbeatRequest,
@@ -99,6 +100,41 @@ def agent_disconnect(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> AgentDisconnectResponse:
     return compute_service.disconnect_agent(db, _agent_token(authorization), payload)
+
+
+@router.get(
+    "/agent/datasets",
+    response_model=AgentDatasetListResponse,
+    include_in_schema=False,
+    summary="List dataset versions owned by the account that paired the agent",
+)
+def agent_datasets(
+    db: DbSession,
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> AgentDatasetListResponse:
+    return compute_service.list_agent_datasets(db, _agent_token(authorization))
+
+
+@router.get(
+    "/agent/datasets/{dataset_id}/download",
+    include_in_schema=False,
+    summary="Download one authorized dataset version into the paired GPU runtime",
+)
+def agent_dataset_download(
+    dataset_id: str,
+    db: DbSession,
+    version_id: str | None = Query(default=None, max_length=64),
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> FileResponse:
+    path, filename = compute_service.resolve_agent_dataset_file(
+        db, _agent_token(authorization), dataset_id, version_id=version_id
+    )
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        filename=filename[:200] or "dataset.txt",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 # ---------------------------------------------------------------------------

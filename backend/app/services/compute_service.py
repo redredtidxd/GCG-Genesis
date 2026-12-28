@@ -18,8 +18,11 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from pathlib import Path
+
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.storage import ArtifactStore
 from app.core.rate_limit import RedisError, backend as rate_limit_backend
 from app.core.utils import new_id, utcnow
 from app.engine.config import TrainingConfig, compatibility_errors
@@ -36,6 +39,8 @@ from app.models.job import Job
 from app.models.model import ModelVersion, RegisteredModel
 from app.models.project import Project
 from app.schemas.compute import (
+    AgentDatasetItem,
+    AgentDatasetListResponse,
     AgentDisconnectRequest,
     AgentDisconnectResponse,
     AgentHeartbeatRequest,
@@ -1179,6 +1184,99 @@ def _resolve_agent_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return token, env
+
+
+def list_agent_datasets(
+    db: Session, raw_token: str
+) -> AgentDatasetListResponse:
+    """List the paired account's dataset versions for the GPU Watcher agent."""
+
+    token, _env = _resolve_agent_token(db, raw_token)
+    rows = db.execute(
+        select(Dataset, DatasetVersion)
+        .join(DatasetVersion, DatasetVersion.dataset_id == Dataset.id)
+        .where(Dataset.owner_id == token.owner_id)
+        .order_by(DatasetVersion.created_at.desc(), DatasetVersion.id.desc())
+        .limit(100)
+    ).all()
+    return AgentDatasetListResponse(
+        items=[
+            AgentDatasetItem(
+                dataset_id=dataset.id,
+                dataset_name=dataset.name,
+                dataset_identifier=dataset.identifier,
+                version_id=version.id,
+                version=version.version,
+                format=version.format,
+                source_filename=version.source_filename,
+                byte_size=version.byte_size,
+                sha256=version.sha256,
+                record_count=version.record_count,
+                created_at=version.created_at,
+            )
+            for dataset, version in rows
+        ],
+        total=len(rows),
+    )
+
+
+def resolve_agent_dataset_file(
+    db: Session,
+    raw_token: str,
+    dataset_id: str,
+    *,
+    version_id: str | None = None,
+) -> tuple[Path, str]:
+    """Return the stored source file for one owner-authorized dataset version."""
+
+    token, _env = _resolve_agent_token(db, raw_token)
+    dataset = db.scalar(
+        select(Dataset).where(
+            Dataset.id == dataset_id,
+            Dataset.owner_id == token.owner_id,
+        )
+    )
+    if dataset is None:
+        raise AppError(
+            status_code=404,
+            code="agent_dataset_not_found",
+            message="Dataset not found for this account.",
+        )
+    statement = select(DatasetVersion).where(DatasetVersion.dataset_id == dataset.id)
+    if version_id:
+        statement = statement.where(DatasetVersion.id == version_id)
+    version = db.scalar(
+        statement.order_by(DatasetVersion.created_at.desc(), DatasetVersion.id.desc()).limit(1)
+    )
+    if version is None:
+        raise AppError(
+            status_code=404,
+            code="agent_dataset_not_found",
+            message="Dataset version not found for this account.",
+        )
+    artifact = db.scalar(
+        select(Artifact).where(
+            Artifact.id == version.source_artifact_id,
+            Artifact.owner_id == token.owner_id,
+        )
+    )
+    if artifact is None:
+        raise AppError(
+            status_code=404,
+            code="agent_dataset_not_found",
+            message="Dataset source file is not available.",
+        )
+    try:
+        path = ArtifactStore(get_settings().artifact_root).path_for(artifact.storage_key)
+    except ValueError:
+        path = Path("/nonexistent")
+    if not path.is_file():
+        raise AppError(
+            status_code=404,
+            code="agent_dataset_not_found",
+            message="Dataset source file is missing from storage.",
+        )
+    return path, version.source_filename
 
 
 def _lock_environment(db: Session, env: ComputeEnvironment) -> ComputeEnvironment:

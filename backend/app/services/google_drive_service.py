@@ -51,16 +51,17 @@ from app.schemas.google_drive import (
     DriveStatusResponse,
 )
 from app.schemas.model import ModelImportRequest
-from app.services import audit_service, model_service
+from app.services import audit_service, dataset_service, model_service
 
 logger = logging.getLogger("genesis.google_drive")
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
-GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 DRIVE_API_URL = "https://www.googleapis.com/drive/v3"
-DRIVE_SCOPE = "openid email https://www.googleapis.com/auth/drive.readonly"
+# Read-only Drive access is the only scope requested. The connected account email is
+# read from Drive's about endpoint with this same scope (no openid/email scopes).
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 STATE_TTL_MINUTES = 10
 
@@ -80,8 +81,9 @@ CONFIG_JSON_NAMES = {
     "config.json",
     "generation_config.json",
 }
-SUPPORTED_FORMATS = sorted(WEIGHT_EXTENSIONS | {"json"})
-IMPORTABLE_EXTENSIONS = WEIGHT_EXTENSIONS | {"json"}
+DATASET_EXTENSIONS = {"jsonl", "ndjson", "csv", "txt"}
+SUPPORTED_FORMATS = sorted(WEIGHT_EXTENSIONS | {"json"} | DATASET_EXTENSIONS)
+IMPORTABLE_EXTENSIONS = WEIGHT_EXTENSIONS | {"json"} | DATASET_EXTENSIONS
 
 # Kept as a separate symbol so tests and the API can assert the read-only scope.
 OAUTH_SCOPE = DRIVE_SCOPE
@@ -235,7 +237,6 @@ def build_authorization_url(db: Session, owner_id: str) -> DriveConnectResponse:
         "scope": DRIVE_SCOPE,
         "access_type": "offline",
         "prompt": "consent",
-        "include_granted_scopes": "true",
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
@@ -250,59 +251,89 @@ def build_authorization_url(db: Session, owner_id: str) -> DriveConnectResponse:
 def _exchange_code(
     settings: Settings, code: str, redirect_uri: str, code_verifier: str
 ) -> dict[str, Any]:
-    response = httpx.post(
-        GOOGLE_TOKEN_URL,
-        data={
-            "client_id": settings.google_oauth_client_id.strip(),
-            "client_secret": settings.google_oauth_client_secret.strip(),
-            "code": code,
-            "grant_type": "authorization_code",
-            "redirect_uri": redirect_uri,
-            "code_verifier": code_verifier,
-        },
-        timeout=20.0,
-    )
+    try:
+        response = httpx.post(
+            GOOGLE_TOKEN_URL,
+            data={
+                "client_id": settings.google_oauth_client_id.strip(),
+                "client_secret": settings.google_oauth_client_secret.strip(),
+                "code": code,
+                "grant_type": "authorization_code",
+                "redirect_uri": redirect_uri,
+                "code_verifier": code_verifier,
+            },
+            timeout=20.0,
+        )
+    except httpx.HTTPError:
+        raise AppError(
+            status_code=502,
+            code="drive_token_exchange_failed",
+            message="Could not reach Google to complete authorization. Try again.",
+        ) from None
     if response.status_code >= 400:
         raise AppError(
             status_code=400,
             code="drive_token_exchange_failed",
             message="Google rejected the authorization code. Try connecting again.",
         )
-    return response.json()
+    payload = response.json()
+    return payload if isinstance(payload, dict) else {}
 
 
 def _refresh_access_token(settings: Settings, refresh_token: str) -> dict[str, Any]:
-    response = httpx.post(
-        GOOGLE_TOKEN_URL,
-        data={
-            "client_id": settings.google_oauth_client_id.strip(),
-            "client_secret": settings.google_oauth_client_secret.strip(),
-            "refresh_token": refresh_token,
-            "grant_type": "refresh_token",
-        },
-        timeout=20.0,
-    )
+    try:
+        response = httpx.post(
+            GOOGLE_TOKEN_URL,
+            data={
+                "client_id": settings.google_oauth_client_id.strip(),
+                "client_secret": settings.google_oauth_client_secret.strip(),
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+            timeout=20.0,
+        )
+    except httpx.HTTPError:
+        raise AppError(
+            status_code=502,
+            code="drive_refresh_unavailable",
+            message="Could not reach Google to renew Google Drive access. Try again later.",
+        ) from None
     if response.status_code >= 400:
+        if response.status_code >= 500:
+            raise AppError(
+                status_code=502,
+                code="drive_refresh_unavailable",
+                message="Google Drive token renewal is temporarily unavailable. Try again later.",
+            )
         raise AppError(
             status_code=409,
             code="drive_reconnect_required",
-            message="Google Drive authorization expired. Disconnect and connect the account again.",
+            message="Google Drive authorization expired or was revoked. Disconnect and connect the account again.",
         )
-    return response.json()
+    payload = response.json()
+    return payload if isinstance(payload, dict) else {}
 
 
 def _fetch_userinfo(access_token: str) -> dict[str, Any]:
+    """Read the connected account email for display using the Drive read-only scope."""
+
     try:
         response = httpx.get(
-            GOOGLE_USERINFO_URL,
+            f"{DRIVE_API_URL}/about",
+            params={"fields": "user(emailAddress,displayName)"},
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=15.0,
         )
         if response.status_code < 400:
             payload = response.json()
             if isinstance(payload, dict):
-                return payload
-    except httpx.HTTPError:
+                user = payload.get("user")
+                if isinstance(user, dict) and user.get("emailAddress"):
+                    return {
+                        "email": str(user["emailAddress"]),
+                        "name": str(user.get("displayName") or ""),
+                    }
+    except (httpx.HTTPError, ValueError):
         pass
     return {}
 
@@ -414,18 +445,25 @@ def _access_token(db: Session, owner_id: str) -> tuple[str, GoogleDriveConnectio
     expires = connection.token_expires_at
     if expires is not None:
         compare_now = now if expires.tzinfo is not None else now.replace(tzinfo=None)
-        if expires <= compare_now:
+        if expires <= compare_now + timedelta(seconds=60):
             if not connection.refresh_token_encrypted:
+                _clear_expired_connection(db, owner_id, connection)
                 raise AppError(
                     status_code=409,
                     code="drive_reconnect_required",
                     message="Google Drive authorization expired. Disconnect and connect again.",
                 )
-            refreshed = _refresh_access_token(
-                settings, _decrypt(settings, connection.refresh_token_encrypted)
-            )
+            try:
+                refreshed = _refresh_access_token(
+                    settings, _decrypt(settings, connection.refresh_token_encrypted)
+                )
+            except AppError as exc:
+                if exc.code == "drive_reconnect_required":
+                    _clear_expired_connection(db, owner_id, connection)
+                raise
             token = str(refreshed.get("access_token") or "")
             if not token:
+                _clear_expired_connection(db, owner_id, connection)
                 raise AppError(
                     status_code=409,
                     code="drive_reconnect_required",
@@ -444,12 +482,31 @@ def _access_token(db: Session, owner_id: str) -> tuple[str, GoogleDriveConnectio
     return _decrypt(settings, connection.access_token_encrypted), connection
 
 
+def _clear_expired_connection(
+    db: Session, owner_id: str, connection: GoogleDriveConnection
+) -> None:
+    """Remove an unusable connection so the UI reports it as disconnected."""
+
+    db.delete(connection)
+    audit_service.record(
+        db,
+        owner_id=owner_id,
+        actor_id=owner_id,
+        action="google_drive.reconnect_required",
+        resource_type="integration",
+        resource_id="google-drive",
+        summary="Google Drive authorization expired or was revoked; stored tokens were removed.",
+        details={},
+    )
+    db.commit()
+
+
 def _escape_drive_query(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def detect_model_format(name: str, mime_type: str = "") -> tuple[str, str]:
-    """Classify a Drive item into a UI kind and a concrete model file format."""
+    """Classify a Drive item into a UI kind and a concrete file format."""
 
     if mime_type == FOLDER_MIME:
         return "folder", "folder"
@@ -461,7 +518,9 @@ def detect_model_format(name: str, mime_type: str = "") -> tuple[str, str]:
     suffix = Path(filename).suffix.lstrip(".")
     if suffix in WEIGHT_EXTENSIONS:
         return "model", suffix
-    if suffix in {"txt", "md", "yaml", "yml"}:
+    if suffix in DATASET_EXTENSIONS:
+        return "dataset", suffix
+    if suffix in {"md", "yaml", "yml"}:
         return "other", suffix or "file"
     return "other", suffix or "file"
 
@@ -486,12 +545,19 @@ def _drive_list_request(
     }
     if page_token:
         params["pageToken"] = page_token
-    response = httpx.get(
-        f"{DRIVE_API_URL}/files",
-        params=params,
-        headers={"Authorization": f"Bearer {access_token}"},
-        timeout=25.0,
-    )
+    try:
+        response = httpx.get(
+            f"{DRIVE_API_URL}/files",
+            params=params,
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=25.0,
+        )
+    except httpx.HTTPError:
+        raise AppError(
+            status_code=502,
+            code="drive_request_failed",
+            message="Could not reach Google Drive. Try again later.",
+        ) from None
     return _drive_json(response)
 
 
@@ -513,15 +579,22 @@ def _drive_json(response: httpx.Response) -> dict[str, Any]:
 
 
 def _drive_get_file(access_token: str, file_id: str) -> dict[str, Any]:
-    response = httpx.get(
-        f"{DRIVE_API_URL}/files/{quote(file_id, safe='')}",
-        params={
-            "fields": "id,name,mimeType,size,modifiedTime,md5Checksum,trashed,parents",
-            "supportsAllDrives": "true",
-        },
-        headers={"Authorization": f"Bearer {access_token}"},
-        timeout=25.0,
-    )
+    try:
+        response = httpx.get(
+            f"{DRIVE_API_URL}/files/{quote(file_id, safe='')}",
+            params={
+                "fields": "id,name,mimeType,size,modifiedTime,md5Checksum,trashed,parents",
+                "supportsAllDrives": "true",
+            },
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=25.0,
+        )
+    except httpx.HTTPError:
+        raise AppError(
+            status_code=502,
+            code="drive_request_failed",
+            message="Could not reach Google Drive. Try again later.",
+        ) from None
     return _drive_json(response)
 
 
@@ -574,6 +647,8 @@ def list_files(
             if kind == "tokenizer" and item_kind != "tokenizer":
                 continue
             if kind == "config" and item_kind != "config":
+                continue
+            if kind == "dataset" and item_kind != "dataset":
                 continue
         file_id = str(raw.get("id") or "")
         if not file_id:
@@ -775,10 +850,17 @@ def import_file(
             status_code=422,
             code="drive_unsupported_format",
             message=(
-                "Unsupported model file. Supported extensions: "
+                "Unsupported file. Supported model and dataset extensions: "
                 + ", ".join("." + ext for ext in sorted(IMPORTABLE_EXTENSIONS))
                 + "."
             ),
+        )
+    if item_kind == "dataset" and not payload.dataset_id:
+        raise AppError(
+            status_code=422,
+            code="drive_dataset_required",
+            message="Select a target dataset to import this dataset file.",
+            fields=[field_error("dataset_id", "Target dataset is required for dataset files.")],
         )
 
     temp_dir = Path(tempfile.mkdtemp(prefix="genesis-drive-"))
@@ -788,6 +870,71 @@ def import_file(
             downloaded = _download_drive_file(
                 token, file_id, temp_path, settings.google_drive_max_import_bytes
             )
+            if item_kind == "dataset":
+                assert payload.dataset_id is not None
+                if downloaded > settings.max_upload_bytes:
+                    raise AppError(
+                        status_code=413,
+                        code="drive_file_too_large",
+                        message="The selected dataset file exceeds the dataset import limit.",
+                    )
+                data = temp_path.read_bytes()
+                version_label = (
+                    payload.dataset_version
+                    or payload.version
+                    or "v0.1"
+                )
+                created_version = dataset_service.import_version(
+                    db,
+                    owner_id,
+                    actor_id,
+                    payload.dataset_id,
+                    filename=name,
+                    data=data,
+                    version=version_label,
+                    text_field=payload.text_field,
+                    notes=payload.notes or f"Imported from Google Drive file {file_id}.",
+                )
+                now = utcnow()
+                record = GoogleDriveImport(
+                    id=new_id(),
+                    owner_id=owner_id,
+                    drive_file_id=file_id[:255],
+                    file_name=_sanitize_filename(name)[:255],
+                    mime_type=mime[:128],
+                    size_bytes=downloaded,
+                    model_format=(created_version.format or item_format)[:24],
+                    status="imported",
+                    resource_type="dataset",
+                    resource_id=created_version.id,
+                    artifact_sha256=created_version.sha256,
+                    message=(
+                        f"Imported dataset version {created_version.version} "
+                        f"({created_version.record_count} records) from Google Drive."
+                    )[:300],
+                    created_at=now,
+                    updated_at=now,
+                )
+                db.add(record)
+                audit_service.record(
+                    db,
+                    owner_id=owner_id,
+                    actor_id=actor_id,
+                    action="google_drive.dataset_imported",
+                    resource_type="dataset_version",
+                    resource_id=created_version.id,
+                    summary=f"Imported dataset version {created_version.version} from Google Drive file {name}.",
+                    details={
+                        "drive_file_id": file_id,
+                        "dataset_id": payload.dataset_id,
+                        "format": created_version.format,
+                        "record_count": created_version.record_count,
+                        "sha256": created_version.sha256,
+                    },
+                )
+                db.commit()
+                db.refresh(record)
+                return _import_response(record)
             sha256, storage_key, size = ArtifactStore(settings.artifact_root).write_file(temp_path)
             resource_type: str | None = None
             resource_id: str | None = None

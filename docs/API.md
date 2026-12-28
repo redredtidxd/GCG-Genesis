@@ -14,6 +14,17 @@ unless `GENESIS_EXPOSE_DOCS=true`.
 - All resources are owner-scoped. Cross-account access returns 404.
 - Timestamps are UTC ISO-8601. Lists use `limit`/`offset` and return `total`.
 
+## Rate limiting
+
+Requests are counted in separate buckets (`api`, `upload`, `auth`, `oauth`, `public`, `agent`).
+API and upload buckets use a hash of the session cookie (falling back to client IP); the
+`agent` bucket uses a hash of the bearer token; `auth`, `oauth`, and `public` use client IP.
+`/health` is exempt. A rejected request returns HTTP 429 with the standard error envelope
+(`rate_limited`), `Retry-After`, `X-RateLimit-Bucket`, and `X-Request-ID`; CORS exposes
+`Retry-After`. Heartbeats (`/compute/agent/*`, `/workers/heartbeat`, `/workers/me/*`) never
+consume the general API allowance. When `GENESIS_REDIS_URL` is configured and reachable,
+counters are shared across API processes; otherwise each process uses its in-memory counter.
+
 ## Health and system
 
 | Method | Path | Auth | Purpose |
@@ -33,7 +44,9 @@ unless `GENESIS_EXPOSE_DOCS=true`.
 | POST | `/integrations/google-drive/disconnect` | session + CSRF | Revoke tokens and delete stored credentials |
 | GET | `/integrations/google-drive/files` | session | Browse folders, search, filter by kind, read format and import status |
 | GET | `/integrations/google-drive/imports` | session | List Drive import records and Genesis resources |
-| POST | `/integrations/google-drive/import` | session + CSRF | Download a Drive model file into artifact storage or import a `genesis.model.v1` JSON into Model Studio |
+| POST | `/integrations/google-drive/import` | session + CSRF | Download a Drive model file into artifact storage, import a `genesis.model.v1` JSON into Model Studio, or import `.jsonl/.ndjson/.csv/.txt` as a dataset version when `dataset_id` is provided |
+| GET | `/compute/agent/datasets` | agent bearer | List dataset versions owned by the account that paired the GPU Watcher agent |
+| GET | `/compute/agent/datasets/{id}/download` | agent bearer | Download one owner-authorized dataset version (`?version_id=`) into the agent runtime |
 
 ## Accounts and auth
 
@@ -86,7 +99,7 @@ Production rejects `console` at configuration time.
 | --- | --- | --- |
 | Workers | `GET/POST /workers`, `POST /workers/{id}/enrollment-tokens`, `/rotate`, `/revoke`, `/disable`, `/enable`, `/drain`, `/maintenance/end`, `GET /workers/{id}/events` | Hashed credentials, one-time enrollment, heartbeat leases |
 | Scheduler | `GET /scheduler/status`, `POST /scheduler/reconcile` | Real queue/worker state and explicit reasons |
-| Compute / GPU Watcher | `GET/POST /compute/environments`, `POST /compute/environments/{id}/pairing-codes`, `GET /compute/summary`, `POST /compute/agent/pair`, `/heartbeat`, `/disconnect` | Agents report real hardware; availability rules are strict |
+| Compute / GPU Watcher | `GET/POST /compute/environments`, `POST /compute/environments/{id}/pairing-codes`, `GET /compute/summary`, `POST /compute/agent/pair`, `/heartbeat`, `/disconnect`, `GET /compute/agent/datasets`, `GET /compute/agent/datasets/{id}/download` | Agents report real hardware; availability rules are strict; dataset access is owner-scoped |
 | WebSocket | `/ws/events` | Session-authenticated event stream with replay/heartbeat/rate limit |
 | Compute Agent release catalog | `GET /agent/releases/latest`, `GET /agent/download/{key}` | Release version, tag, requirements, changelog, notes, OS support, and per-asset availability, SHA-256, size, download URL, and GitHub release URL |
 | Remote compute jobs (M5.1) | `GET/POST /workers`, `POST /workers/{id}/pairing-code`, `GET /workers/compatibility`, `GET/POST /workers/{id}/remote-jobs`, `POST /workers/{id}/remote-jobs/{jobId}/cancel`, `GET /workers/{id}/events`, `GET /workers/{id}/jobs`, `POST /workers/{id}/rotate-credentials`, `POST /workers/{id}/enable`, `/disable`, `/drain`, `/revoke` | One-time pairing codes, hashed worker credentials, real hardware compatibility checks, and allowlisted isolated jobs (`hardware_test`, `training_smoke`) |

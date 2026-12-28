@@ -14,7 +14,7 @@ from app.models.google_drive import (
 )
 from app.services import google_drive_service, system_service
 from tests.conftest import OTHER_PASSWORD
-from tests.helpers import create_project, make_model_config
+from tests.helpers import create_dataset, create_project, make_model_config
 
 API = "/api/v1"
 MEMBER_PAYLOAD = {
@@ -230,6 +230,8 @@ def test_google_drive_configuration_and_https_requirement(client, owner, monkeyp
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
     assert "drive.readonly" in url
     assert "drive.file" not in url
+    assert "include_granted_scopes" not in url
+    assert "openid" not in url and "email" not in url
     assert "code_challenge_method=S256" in url
     assert "access_type=offline" in url
 
@@ -319,9 +321,15 @@ def _fake_drive_payload(_token, *, query, page_token, page_size=100):
             },
             {
                 "id": "file-other",
-                "name": "notes.txt",
-                "mimeType": "text/plain",
+                "name": "notes.md",
+                "mimeType": "text/markdown",
                 "size": "12",
+            },
+            {
+                "id": "file-dataset",
+                "name": "corpus.txt",
+                "mimeType": "text/plain",
+                "size": "20",
             },
             {
                 "id": "file-trashed",
@@ -388,11 +396,17 @@ def test_google_drive_oauth_files_import_and_disconnect(client, owner, monkeypat
     assert names["unexus-v01.safetensors"]["format"] == "safetensors"
     assert names["tiny-model.gguf"]["format"] == "gguf"
     assert names["tokenizer.json"]["kind"] == "tokenizer"
-    assert names["notes.txt"]["kind"] == "other"
+    assert names["notes.md"]["kind"] == "other"
+    assert names["corpus.txt"]["kind"] == "dataset"
+    assert names["corpus.txt"]["format"] == "txt"
     assert all(item["import_status"] == "not_imported" for item in data["items"])
 
     models_only = client.get(f"{API}/integrations/google-drive/files", params={"kind": "model"}).json()
     assert {item["format"] for item in models_only["items"]} == {"safetensors", "gguf"}
+    datasets_only = client.get(
+        f"{API}/integrations/google-drive/files", params={"kind": "dataset"}
+    ).json()
+    assert {item["name"] for item in datasets_only["items"]} == {"corpus.txt"}
 
     searched = client.get(
         f"{API}/integrations/google-drive/files", params={"search": "unexus"}
@@ -421,8 +435,8 @@ def test_google_drive_oauth_files_import_and_disconnect(client, owner, monkeypat
         if file_id == "file-other":
             return {
                 "id": file_id,
-                "name": "notes.txt",
-                "mimeType": "text/plain",
+                "name": "notes.md",
+                "mimeType": "text/markdown",
                 "trashed": False,
             }
         if file_id == "file-config":
@@ -511,7 +525,7 @@ def test_google_drive_oauth_files_import_and_disconnect(client, owner, monkeypat
     imports = client.get(f"{API}/integrations/google-drive/imports").json()
     assert imports["total"] == 3
     assert any(
-        item["file_name"] == "notes.txt"
+        item["file_name"] == "notes.md"
         and item["status"] == "failed"
         and "Unsupported" in item["message"]
         for item in imports["items"]
@@ -615,3 +629,216 @@ def test_current_user_cannot_read_other_users_drive_records(client, owner, monke
     assert files.status_code == 409
     imports = member.get(f"{API}/integrations/google-drive/imports").json()
     assert imports["total"] == 0
+
+
+def test_google_drive_dataset_import_and_agent_dataset_isolation(
+    client, owner, monkeypatch
+):
+    settings = _drive_settings()
+    _connect_with_mocks(client, owner, monkeypatch, settings)
+    project = create_project(client, owner, identifier="drive-dataset-project")
+    dataset = create_dataset(client, owner, project["id"], identifier="drive-corpus")
+    content = b"alpha beta\ngamma delta\n"
+
+    monkeypatch.setattr(
+        google_drive_service,
+        "_drive_get_file",
+        lambda token, file_id: {
+            "id": file_id,
+            "name": "corpus.txt",
+            "mimeType": "text/plain",
+            "size": str(len(content)),
+            "trashed": False,
+        },
+    )
+
+    def fake_download(token, file_id, target, max_bytes):
+        target.write_bytes(content)
+        return len(content)
+
+    monkeypatch.setattr(google_drive_service, "_download_drive_file", fake_download)
+
+    # Dataset files require an explicit target dataset.
+    missing_target = client.post(
+        f"{API}/integrations/google-drive/import",
+        json={"file_id": "file-dataset"},
+        headers=owner,
+    )
+    assert missing_target.status_code == 422
+    assert missing_target.json()["error"]["code"] == "drive_dataset_required"
+
+    imported = client.post(
+        f"{API}/integrations/google-drive/import",
+        json={
+            "file_id": "file-dataset",
+            "dataset_id": dataset["id"],
+            "dataset_version": "v0.1",
+            "notes": "Imported from Drive test.",
+        },
+        headers=owner,
+    )
+    assert imported.status_code == 200, imported.text
+    record = imported.json()
+    assert record["status"] == "imported"
+    assert record["resource_type"] == "dataset"
+    assert record["model_format"] == "txt"
+    assert record["artifact_sha256"]
+    detail = client.get(f"{API}/datasets/{dataset['id']}").json()
+    assert detail["version_count"] == 1
+    version = detail["versions"][0]
+    assert version["record_count"] == 2
+    assert version["source_filename"] == "corpus.txt"
+
+    created = client.post(
+        f"{API}/compute/environments",
+        json={"name": "Colab Dataset T4", "provider": "colab"},
+        headers=owner,
+    )
+    assert created.status_code == 201, created.text
+    paired = client.post(
+        f"{API}/compute/agent/pair",
+        json={"pairing_code": created.json()["pairing_code"], "agent_version": "test/1.0"},
+    )
+    assert paired.status_code == 200, paired.text
+    agent_headers = {"Authorization": f"Bearer {paired.json()['agent_token']}"}
+
+    listed = client.get(f"{API}/compute/agent/datasets", headers=agent_headers)
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert listed.json()["total"] == 1
+    assert items[0]["dataset_id"] == dataset["id"]
+    assert items[0]["dataset_name"] == "Corpus"
+    assert items[0]["dataset_identifier"] == "drive-corpus"
+    assert items[0]["version_id"] == version["id"]
+    assert items[0]["record_count"] == 2
+
+    anonymous = TestClient(client.app)
+    assert anonymous.get(f"{API}/compute/agent/datasets").status_code == 401
+    assert (
+        anonymous.get(
+            f"{API}/compute/agent/datasets/{dataset['id']}/download"
+        ).status_code
+        == 401
+    )
+
+    download = client.get(
+        f"{API}/compute/agent/datasets/{dataset['id']}/download",
+        params={"version_id": version["id"]},
+        headers=agent_headers,
+    )
+    assert download.status_code == 200, download.text
+    assert download.content == content
+    assert "corpus.txt" in download.headers.get("content-disposition", "")
+    assert download.headers["cache-control"] == "no-store"
+    assert download.headers["x-content-type-options"] == "nosniff"
+
+    # Another account's agent token cannot list or download this dataset.
+    member, member_headers, _user = _register_member(client)
+    member_env = member.post(
+        f"{API}/compute/environments",
+        json={"name": "Other Colab", "provider": "colab"},
+        headers=member_headers,
+    )
+    assert member_env.status_code == 201, member_env.text
+    member_pair = member.post(
+        f"{API}/compute/agent/pair",
+        json={"pairing_code": member_env.json()["pairing_code"], "agent_version": "test/1.0"},
+    )
+    assert member_pair.status_code == 200, member_pair.text
+    member_agent_headers = {"Authorization": f"Bearer {member_pair.json()['agent_token']}"}
+    member_list = member.get(f"{API}/compute/agent/datasets", headers=member_agent_headers)
+    assert member_list.status_code == 200
+    assert member_list.json()["total"] == 0
+    denied = member.get(
+        f"{API}/compute/agent/datasets/{dataset['id']}/download",
+        headers=member_agent_headers,
+    )
+    assert denied.status_code == 404
+    assert denied.json()["error"]["code"] == "agent_dataset_not_found"
+    assert list(member.get(f"{API}/integrations/google-drive/imports").json()["items"]) == []
+
+
+def test_google_drive_refreshes_token_and_clears_revoked_connection(
+    client, owner, monkeypatch
+):
+    settings = _drive_settings()
+    _connect_with_mocks(client, owner, monkeypatch, settings)
+    from app.db.session import get_db
+
+    def expire_connection() -> None:
+        override = client.app.dependency_overrides[get_db]
+        db_gen = override()
+        db = next(db_gen)
+        try:
+            connection = db.scalar(select(GoogleDriveConnection))
+            assert connection is not None
+            connection.token_expires_at = utcnow() - timedelta(seconds=10)
+            db.commit()
+        finally:
+            db.close()
+
+    expire_connection()
+    captured: dict[str, str] = {}
+
+    def fake_refresh(settings_arg, refresh_token):
+        assert refresh_token == "plain-refresh-token-value"
+        return {
+            "access_token": "refreshed-access-token",
+            "expires_in": 3600,
+            "scope": google_drive_service.DRIVE_SCOPE,
+        }
+
+    def fake_list(token, *, query, page_token, page_size=100):
+        captured["token"] = token
+        return {"files": []}
+
+    monkeypatch.setattr(google_drive_service, "_refresh_access_token", fake_refresh)
+    monkeypatch.setattr(google_drive_service, "_drive_list_request", fake_list)
+    refreshed = client.get(f"{API}/integrations/google-drive/files")
+    assert refreshed.status_code == 200, refreshed.text
+    assert captured["token"] == "refreshed-access-token"
+
+    override = client.app.dependency_overrides[get_db]
+    db_gen = override()
+    db = next(db_gen)
+    try:
+        connection = db.scalar(select(GoogleDriveConnection))
+        assert connection is not None
+        assert google_drive_service._decrypt(
+            settings, connection.access_token_encrypted
+        ) == "refreshed-access-token"
+    finally:
+        db.close()
+
+    # Permanent refresh rejection removes the unusable connection and asks to reconnect.
+    expire_connection()
+
+    def revoked_refresh(settings_arg, refresh_token):
+        raise google_drive_service.AppError(
+            status_code=409,
+            code="drive_reconnect_required",
+            message="Google Drive authorization expired or was revoked.",
+        )
+
+    monkeypatch.setattr(google_drive_service, "_refresh_access_token", revoked_refresh)
+    rejected = client.get(f"{API}/integrations/google-drive/files")
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "drive_reconnect_required"
+    status = client.get(f"{API}/integrations/google-drive/status").json()
+    assert status["connected"] is False
+    after = client.get(f"{API}/integrations/google-drive/files")
+    assert after.status_code == 409
+    assert after.json()["error"]["code"] == "drive_not_connected"
+
+
+def test_google_drive_callback_without_session_redirects_to_login(client, monkeypatch):
+    settings = _drive_settings()
+    monkeypatch.setattr(google_drive_service, "get_settings", lambda: settings)
+    anonymous = TestClient(client.app)
+    response = anonymous.get(
+        f"{API}/integrations/google-drive/callback",
+        params={"code": "auth-code", "state": "some-state"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 302
+    assert "drive_error=session_expired" in response.headers["location"]

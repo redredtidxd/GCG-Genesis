@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, ShieldCheck } from 'lucide-react';
 
 import { Alert } from '@/components/ui/Alert';
@@ -543,12 +544,27 @@ export function AuthPage() {
                 stored only as hashes.
               </p>
             </div>
+            <p className="mt-3 text-[11px] leading-5 text-faint">
+              By continuing you can review the{' '}
+              <Link to="/privacy" className="underline decoration-[#333b49] underline-offset-2 hover:text-subtle">
+                Privacy Policy
+              </Link>{' '}
+              and the{' '}
+              <Link to="/terms" className="underline decoration-[#333b49] underline-offset-2 hover:text-subtle">
+                Terms of Service
+              </Link>
+              .
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 text-[10px] uppercase tracking-[0.12em] text-faint lg:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[10px] uppercase tracking-[0.12em] text-faint lg:hidden">
           <span>© 2026 The GCG Company</span>
-          <span className="font-mono">v0.9.1</span>
+          <span className="flex items-center gap-3">
+            <Link to="/privacy" className="hover:text-subtle">Privacy</Link>
+            <Link to="/terms" className="hover:text-subtle">Terms</Link>
+            <span className="font-mono">v0.9.1</span>
+          </span>
         </div>
       </main>
     </div>

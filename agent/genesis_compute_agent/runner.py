@@ -146,6 +146,8 @@ class AgentCore:
         self._next_heartbeat = 0.0
         self._next_poll = 0.0
         self._heartbeat_interval = 15.0
+        self._heartbeat_failures = 0
+        self._poll_failures = 0
         self._last_heartbeat_fail_log = 0.0
         self._last_progress_sent = 0.0
         self._last_progress_value = -1
@@ -266,6 +268,8 @@ class AgentCore:
         self._api = AgentApi(url, allow_insecure_http=insecure)
         self._revoked = False
         self._connected = False
+        self._heartbeat_failures = 0
+        self._poll_failures = 0
         self._set(status="connecting", error=None, message="Detecting hardware and connecting...", api_url=url)
         self.log(f"Connecting to {url}...")
         if code.startswith("gcg_pair_"):
@@ -529,15 +533,40 @@ class AgentCore:
                 if self._active_job is not None:
                     self._abort_job("cancelled", error_code="agent_revoked", error_message="The worker credential was revoked.", submit=False)
                 return
-            interval = max(3.0, min(self._heartbeat_interval, 15.0))
+            base_interval = max(3.0, min(self._heartbeat_interval, 15.0))
+            self._heartbeat_failures = min(8, self._heartbeat_failures + 1)
+            if self._heartbeat_failures >= 8:
+                self._connected = False
+                message = (
+                    "Genesis rejected or did not answer 8 heartbeats in a row. "
+                    "The agent stopped retrying; check the URL or reconnect manually."
+                )
+                self._set(status="error", error=message, message=message)
+                self.log(message)
+                return
+            if exc.status == 429:
+                interval = base_interval * (2 ** self._heartbeat_failures)
+                if exc.retry_after:
+                    interval = max(interval, float(exc.retry_after))
+            elif exc.status is not None and exc.status >= 500:
+                interval = min(300.0, base_interval * (2 ** self._heartbeat_failures))
+            else:
+                interval = base_interval
             self._next_heartbeat = now + interval
             if self._state["status"] != "paused":
                 if self._state["status"] != "reconnecting":
-                    self._set(status="reconnecting", message=f"Connection lost; retrying ({exc.message})")
+                    self._set(
+                        status="reconnecting",
+                        message=(
+                            f"Connection lost; retrying ({self._heartbeat_failures}/8) "
+                            f"({exc.message})"
+                        ),
+                    )
                 if now - self._last_heartbeat_fail_log > 30:
                     self._last_heartbeat_fail_log = now
                     self.log(f"Heartbeat failed: {exc.message}")
             return
+        self._heartbeat_failures = 0
         self._heartbeat_interval = max(1.0, min(300.0, float(response.get("heartbeat_interval_seconds") or 15)))
         self._next_heartbeat = now + self._heartbeat_interval
         if self._state["status"] == "reconnecting":
@@ -567,7 +596,23 @@ class AgentCore:
                 message = "This worker was revoked or its credential expired."
                 self._set(status="revoked", error=message, message=message)
                 self.log(message)
+            else:
+                self._poll_failures = min(8, self._poll_failures + 1)
+                if self._poll_failures >= 8:
+                    self._connected = False
+                    message = (
+                        "Could not poll Genesis for jobs 8 times in a row. The agent stopped "
+                        "retrying; check the URL or reconnect manually."
+                    )
+                    self._set(status="error", error=message, message=message)
+                    self.log(message)
+                    return
+                delay = float(exc.retry_after or 0)
+                if delay <= 0:
+                    delay = min(120.0, 5.0 * (2 ** (self._poll_failures - 1)))
+                self._next_poll = time.monotonic() + max(2.0, min(120.0, delay))
             return
+        self._poll_failures = 0
         if assignment:
             self._start_job(assignment)
 

@@ -14,6 +14,7 @@ description, not a legal opinion or a compliance certification.
 | Pipeline artifacts, training jobs, metrics, errors, checkpoints | Database + artifact store | Reproducible training |
 | Workers, enrollment metadata, hardware capabilities, GPU telemetry timestamps | Database | Scheduling and monitoring |
 | Compute environments and GPU snapshots reported by agents | Database | GPU Watcher |
+| Google Drive connection: Google email, encrypted OAuth tokens, granted scope, import records | Database | Read-only Drive browse and import when you connect Google Drive |
 | Compute Agent release metadata, artifact checksums, and installed release files | Database and configured agent distribution directory | Serving verified official agent downloads |
 | Import records, provenance, compatibility reports | Database | Traceability |
 | Audit events (auth and admin actions) | Database | Security review |
@@ -50,12 +51,22 @@ Genesis keeps three hardware categories separate and never presents one as anoth
 
 Genesis itself does not send analytics or data to GCG.
 
-- **Google Colab agent (official, user-initiated):** the notebook you run sends only
-  agent version, runtime status, workload declaration, GPU name, memory total/used, and
-  GPU utilization to the Genesis URL you configure. It does not send datasets, prompts,
-  checkpoints, files, Google credentials, or cookies to Genesis. Genesis sends the
-  one-time pairing request and receives heartbeats. The current agent is monitoring-only
-  and does not receive training jobs or datasets.
+- **Google Drive (optional, read-only):** Genesis requests only
+  `https://www.googleapis.com/auth/drive.readonly` (no write, sharing, openid, or email
+  scopes). It lists folders/files and downloads only files you explicitly select for import
+  into your Genesis account or for a paired agent you control. Access and refresh tokens are
+  encrypted at rest with `GENESIS_INTEGRATION_ENCRYPTION_KEY`; disconnecting revokes and
+  deletes them. Drive data is never sold, shared with other Genesis users, or used for
+  advertising. Genesis does not edit, upload, share, or delete Drive files.
+- **Google Colab agent (official, user-initiated):** the notebook you run sends agent
+  version, runtime status, workload declaration, GPU name, memory total/used, and GPU
+  utilization to the Genesis URL you configure. It does not send prompts, checkpoints,
+  Google credentials, or cookies to Genesis. If you explicitly select a dataset stored in
+  your Genesis account, the paired agent can download that one dataset version into the
+  runtime using its short-lived bearer token. The agent does not receive training jobs and
+  cannot write to Google Drive.
+- **Google Drive account identity:** the connected account email is read from Drive's about
+  endpoint with the same read-only scope so the UI can show which account is linked.
 - **Workers:** a worker exchanges heartbeats, capabilities, job state, and checkpoint
   metadata with the API, and uses the configured database/artifact storage. Jobs run
   where the worker runs; dataset and checkpoint bytes are read from shared storage, not
@@ -97,14 +108,23 @@ Genesis itself does not send analytics or data to GCG.
 - Deleting a checkpoint removes its archive unless it is pinned or in use by an active
   resumed job.
 - Backups are created only when the operator runs the backup tool. Retention of backups
-  is entirely the operator's policy. Backups are not encrypted by Genesis.
+  is entirely the operator's policy. Backups are not encrypted unless the operator sets
+  `GENESIS_BACKUP_ENCRYPTION_KEY`; protect backup files accordingly.
 
 ## How to delete or export your data
 
 1. Settings → Data and account → **Download my data** (owner-scoped JSON export).
 2. To delete: Settings → Data and account → **Delete account**, enter your password and
    confirm. Deletion signs out all sessions immediately.
-3. Operators should delete backups separately according to their policy.
+3. Google Drive: Google Drive page → **Disconnect** (revokes tokens with Google and removes the
+   stored connection). Previously imported files stay in your Genesis account until deleted.
+4. Operators should delete backups separately according to their policy.
+
+## Legal pages
+
+The public SPA routes `/privacy` and `/terms` contain the user-facing Privacy Policy and Terms
+of Service. Legal entity details, contact email, jurisdiction, and final retention periods are
+marked as pending confirmation before publication.
 
 ## What is not claimed
 

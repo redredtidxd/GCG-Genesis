@@ -159,13 +159,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields: Record<string, string>;
+  readonly retryAfter: number | null;
 
-  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    fields: Record<string, string> = {},
+    retryAfter: number | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -256,7 +264,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       }
     }
 
-    const apiError = new ApiError(response.status, code, message, fields);
+    let retryAfter: number | null = null;
+    if (response.status === 429) {
+      const rawRetry = response.headers.get('Retry-After');
+      const parsedRetry = rawRetry ? Number.parseInt(rawRetry, 10) : Number.NaN;
+      retryAfter = Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : null;
+    }
+    const readableMessage =
+      response.status === 429 && retryAfter !== null
+        ? `Too many requests. Try again in ${retryAfter} second${retryAfter === 1 ? '' : 's'}.`
+        : message;
+
+    const apiError = new ApiError(response.status, code, readableMessage, fields, retryAfter);
     if (
       response.status === 401 &&
       !path.startsWith('/auth/login') &&
@@ -1273,7 +1292,7 @@ export const adminApi = {
 export interface DriveFilesParams {
   folder_id?: string;
   search?: string;
-  kind?: 'all' | 'folder' | 'model' | 'tokenizer' | 'config';
+  kind?: 'all' | 'folder' | 'model' | 'tokenizer' | 'config' | 'dataset';
   page_token?: string;
   signal?: AbortSignal;
 }
@@ -1281,6 +1300,10 @@ export interface DriveFilesParams {
 export interface DriveImportInput {
   file_id: string;
   project_id?: string;
+  dataset_id?: string;
+  dataset_version?: string;
+  text_field?: string;
+  notes?: string;
   model_name?: string;
   model_identifier?: string;
   model_series?: string;

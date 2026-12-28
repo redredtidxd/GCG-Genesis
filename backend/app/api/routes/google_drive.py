@@ -4,6 +4,7 @@ from fastapi.responses import RedirectResponse
 from app.api.deps import DbSession, DriveAuth, DriveCsrfAuth
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.permissions import Permission, role_has_permission
 from app.schemas.google_drive import (
     DriveConnectResponse,
     DriveFileListResponse,
@@ -12,7 +13,7 @@ from app.schemas.google_drive import (
     DriveImportResponse,
     DriveStatusResponse,
 )
-from app.services import google_drive_service
+from app.services import auth_service, google_drive_service
 
 router = APIRouter(prefix="/integrations/google-drive", tags=["Google Drive"])
 
@@ -48,18 +49,25 @@ def start_drive_connection(auth: DriveCsrfAuth, db: DbSession) -> DriveConnectRe
 )
 def drive_callback(
     request: Request,
-    auth: DriveAuth,
     db: DbSession,
     code: str | None = Query(default=None, max_length=2048),
     state: str | None = Query(default=None, max_length=512),
     error: str | None = Query(default=None, max_length=128),
 ):
+    settings = get_settings()
     if error:
         return _frontend_redirect(f"drive_error={error}")
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    resolved = auth_service.resolve_session(db, raw_token) if raw_token else None
+    if resolved is None:
+        return _frontend_redirect("drive_error=session_expired")
+    user, _session = resolved
+    if not role_has_permission(user.role, Permission.INTEGRATIONS_DRIVE):
+        return _frontend_redirect("drive_error=permission_denied")
     if not code or not state:
         return _frontend_redirect("drive_error=missing_code")
     try:
-        google_drive_service.complete_authorization(db, auth.user.id, code, state)
+        google_drive_service.complete_authorization(db, user.id, code, state)
     except AppError as exc:
         return _frontend_redirect(f"drive_error={exc.code}")
     return _frontend_redirect("connected=1")

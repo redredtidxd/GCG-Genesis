@@ -31,6 +31,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -39,9 +40,12 @@ DEFAULT_TIMEOUT_SECONDS = 10
 
 
 class AgentError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None) -> None:
+    def __init__(
+        self, message: str, status: int | None = None, retry_after: int | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 def build_endpoint(api_url: str, path: str) -> str:
@@ -74,6 +78,13 @@ def _request_json(
             return json.loads(body) if body else {}
     except urllib.error.HTTPError as exc:
         message = f"HTTP {exc.code}"
+        retry_after = None
+        try:
+            raw_retry = exc.headers.get("Retry-After") if exc.headers else None
+            if raw_retry and raw_retry.strip().isdigit():
+                retry_after = max(1, int(raw_retry.strip()))
+        except Exception:
+            retry_after = None
         try:
             body = json.loads(exc.read().decode("utf-8"))
             error = body.get("error", {})
@@ -81,7 +92,7 @@ def _request_json(
                 message = f"{message}: {error['message']}"
         except Exception:
             pass
-        raise AgentError(message, status=exc.code) from None
+        raise AgentError(message, status=exc.code, retry_after=retry_after) from None
     except urllib.error.URLError as exc:
         raise AgentError(f"Cannot reach Genesis: {exc.reason}") from None
     except TimeoutError:
@@ -205,6 +216,132 @@ def send_disconnect(api_url: str, token: str, reason: str) -> None:
     )
 
 
+def list_datasets(api_url: str, token: str) -> list[dict[str, Any]]:
+    """List dataset versions owned by the account that paired this agent."""
+
+    payload = _request_json(
+        "GET", build_endpoint(api_url, "/compute/agent/datasets"), token=token
+    )
+    items = payload.get("items") if isinstance(payload, dict) else None
+    return items if isinstance(items, list) else []
+
+
+def download_dataset(
+    api_url: str,
+    token: str,
+    dataset_id: str,
+    version_id: str = "",
+    *,
+    target_dir: str = "genesis_dataset",
+) -> str:
+    """Download one authorized dataset version into the local runtime."""
+
+    query = f"?version_id={urllib.parse.quote(version_id)}" if version_id else ""
+    url = build_endpoint(
+        api_url,
+        f"/compute/agent/datasets/{urllib.parse.quote(dataset_id)}/download{query}",
+    )
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/octet-stream",
+            "User-Agent": f"genesis-gpu-watcher/{AGENT_VERSION}",
+            "Authorization": f"Bearer {token}",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            filename = "dataset"
+            disposition = response.headers.get("Content-Disposition", "")
+            if "filename=" in disposition:
+                filename = disposition.split("filename=", 1)[1].strip().strip('"')[:200]
+            safe_name = "".join(
+                char for char in os.path.basename(filename) if char.isalnum() or char in "._-"
+            ) or "dataset"
+            data = response.read()
+    except urllib.error.HTTPError as exc:
+        retry_after = None
+        try:
+            raw_retry = exc.headers.get("Retry-After") if exc.headers else None
+            if raw_retry and raw_retry.strip().isdigit():
+                retry_after = max(1, int(raw_retry.strip()))
+        except Exception:
+            retry_after = None
+        raise AgentError(
+            f"Dataset download failed with HTTP {exc.code}.",
+            status=exc.code,
+            retry_after=retry_after,
+        ) from None
+    except urllib.error.URLError as exc:
+        raise AgentError(f"Cannot reach Genesis: {exc.reason}") from None
+    folder = os.path.join(target_dir, dataset_id[:64] or "dataset")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, safe_name)
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return path
+
+
+def select_dataset(api_url: str, token: str, selector: str) -> tuple[str, str]:
+    """Resolve 'dataset_id' or 'dataset_id/version_id' or a list index."""
+
+    items = list_datasets(api_url, token)
+    if not items:
+        raise AgentError("No datasets are available for this Genesis account.")
+    selector = selector.strip()
+    if selector.isdigit():
+        index = int(selector) - 1
+        if 0 <= index < len(items):
+            chosen = items[index]
+            return str(chosen["dataset_id"]), str(chosen["version_id"])
+    dataset_id, _, version_id = selector.partition("/")
+    matches = [item for item in items if str(item.get("dataset_id")) == dataset_id]
+    if version_id:
+        matches = [item for item in matches if str(item.get("version_id")) == version_id]
+    if not matches:
+        matches = [
+            item
+            for item in items
+            if str(item.get("dataset_id")) == selector
+            or str(item.get("version")) == selector
+        ]
+    if not matches:
+        raise AgentError("The selected dataset was not found for this Genesis account.")
+    chosen = matches[0]
+    return str(chosen["dataset_id"]), str(chosen["version_id"])
+
+
+def prompt_dataset(api_url: str, token: str) -> str:
+    """Interactively choose an optional dataset when running in a notebook/terminal."""
+
+    try:
+        if not sys.stdin or not sys.stdin.isatty():
+            return ""
+        items = list_datasets(api_url, token)
+        if not items:
+            return ""
+        print("Datasets available in your Genesis account (optional):")
+        for index, item in enumerate(items, start=1):
+            print(
+                f"  {index}. {item.get('dataset_name')} {item.get('version')} "
+                f"({item.get('format')}, {item.get('record_count')} records, "
+                f"id {item.get('dataset_id')}/{item.get('version_id')})"
+            )
+        answer = input(
+            "Download a dataset into this runtime? Enter number, dataset id, or Enter to skip: "
+        ).strip()
+        if not answer:
+            return ""
+        dataset_id, version_id = select_dataset(api_url, token, answer)
+        path = download_dataset(api_url, token, dataset_id, version_id)
+        print(f"Dataset saved locally at {path}")
+        return path
+    except (AgentError, EOFError, OSError) as exc:
+        print(f"Dataset selection skipped: {exc}", file=sys.stderr)
+        return ""
+
+
 def run(args: argparse.Namespace) -> int:
     api_url = args.api_url or os.environ.get("GENESIS_API_URL", "").strip()
     if not api_url:
@@ -244,25 +381,75 @@ def run(args: argparse.Namespace) -> int:
         except ValueError:
             print("Ignoring invalid GENESIS_AGENT_INTERVAL / --interval value.", file=sys.stderr)
 
+    dataset_selector = (
+        args.dataset or os.environ.get("GENESIS_DATASET_ID", "").strip()
+    )
+    if dataset_selector:
+        try:
+            dataset_id, version_id = select_dataset(api_url, token, dataset_selector)
+            saved = download_dataset(api_url, token, dataset_id, version_id)
+            print(f"Dataset saved locally at {saved}")
+        except AgentError as exc:
+            print(f"Dataset download skipped: {exc}", file=sys.stderr)
+    elif args.list_datasets:
+        try:
+            for item in list_datasets(api_url, token):
+                print(
+                    f"{item.get('dataset_id')}/{item.get('version_id')} "
+                    f"{item.get('dataset_name')} {item.get('version')} "
+                    f"({item.get('format')}, {item.get('record_count')} records)"
+                )
+        except AgentError as exc:
+            print(f"Could not list datasets: {exc}", file=sys.stderr)
+        if args.list_datasets and not args.once:
+            print("Dataset list complete. Run the agent again with --dataset or pairing code to monitor.")
+            return 0
+    elif not args.no_dataset_prompt and not args.once:
+        prompt_dataset(api_url, token)
+
+    failures = 0
     try:
         while True:
             try:
                 result = send_heartbeat(api_url, token, workload_kind=args.workload_kind)
+                failures = 0
                 print(
                     f"{result.get('server_time', '')} heartbeat accepted "
                     f"(status={result.get('environment_status')})"
                 )
+                wait_seconds = interval
             except AgentError as exc:
                 if exc.status in (401, 403):
                     print(f"Genesis rejected the agent token: {exc}. Generate a new pairing code.", file=sys.stderr)
                     return 1
+                if exc.status is not None and 400 <= exc.status < 500 and exc.status not in (408, 429):
+                    print(f"Genesis rejected this heartbeat: {exc}", file=sys.stderr)
+                    return 1
+                failures = min(8, failures + 1)
+                if failures >= 8:
+                    print(
+                        "Heartbeat failed 8 consecutive times; stopping this agent. "
+                        "Check the Genesis URL or create a new pairing code and re-run.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                wait_seconds = min(300.0, interval * (2 ** failures))
+                if exc.retry_after:
+                    wait_seconds = max(wait_seconds, float(exc.retry_after))
                 if exc.status == 429:
-                    print("Heartbeat rate limited; slowing down.", file=sys.stderr)
+                    print(
+                        f"Heartbeat rate limited; waiting {int(wait_seconds)}s before retrying "
+                        f"(attempt {failures}/8).",
+                        file=sys.stderr,
+                    )
                 else:
-                    print(f"Heartbeat failed (will retry): {exc}", file=sys.stderr)
+                    print(
+                        f"Heartbeat failed (will retry, attempt {failures}/8): {exc}",
+                        file=sys.stderr,
+                    )
             if args.once:
                 return 0
-            time.sleep(interval)
+            time.sleep(wait_seconds)
     except KeyboardInterrupt:
         print("Stopping agent…")
         try:
@@ -286,6 +473,23 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["idle", "unknown"],
         default="idle",
         help="Reported workload kind. This agent never starts jobs, so default is idle.",
+    )
+    parser.add_argument(
+        "--dataset",
+        help=(
+            "Optional dataset to download after pairing: dataset_id, "
+            "dataset_id/version_id, or list number. Also read from GENESIS_DATASET_ID."
+        ),
+    )
+    parser.add_argument(
+        "--list-datasets",
+        action="store_true",
+        help="Print datasets available to this paired account and exit.",
+    )
+    parser.add_argument(
+        "--no-dataset-prompt",
+        action="store_true",
+        help="Do not ask interactively for an optional dataset download.",
     )
     parser.add_argument(
         "--once",

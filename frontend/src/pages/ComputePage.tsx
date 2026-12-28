@@ -385,6 +385,7 @@ function PairingPanel({
               <li>1. Open the official notebook in your own account (download it first if your provider asks for a notebook file).</li>
               <li>2. Enable a GPU runtime and Internet access for the notebook.</li>
               <li>3. Run the cell and enter the Genesis URL and the pairing code shown above.</li>
+              <li>4. Optional: after pairing, choose one dataset version from your Genesis account to download into <code className="font-mono text-[10.5px]">./genesis_dataset/</code>. Drive stays read-only; results are not uploaded back.</li>
             </ol>
             <div className="mt-3 flex flex-wrap gap-2">
               {pairing.environment.provider === 'colab' ? (
@@ -666,7 +667,9 @@ export function ComputePage() {
       <Alert variant="info">
         GPU Watcher is monitoring-only. It never starts training jobs automatically, never logs in
         to Google, and never inspects private account data. Pending jobs marked eligible require
-        explicit user authorization before any workload starts.
+        explicit user authorization before any workload starts. If you connect Google Drive
+        (read-only) and import a dataset, the notebook agent can download one dataset version you
+        explicitly select into its runtime; it cannot write results back to Drive.
       </Alert>
 
       {pairing ? <PairingPanel pairing={pairing} onDismiss={() => setPairing(null)} /> : null}
