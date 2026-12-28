@@ -1082,8 +1082,8 @@ const APP_PAGE_VISUALS: Partial<Record<TutorialVisualKey, AppPageSpec>> = {
       { title: 'Recent Drive imports', rows: ['Stored resource, format, and any error', 'Imported model configs open in Model Studio'] },
     ],
     callouts: [
-      ['Connect', 'OAuth with drive.file scope and basic profile email.'],
-      ['Search and filter', 'Only authorized files selected or opened with Genesis.'],
+      ['Connect', 'OAuth with read-only Drive access (drive.readonly) and basic profile email.'],
+      ['Search and filter', 'Lists and searches files in the connected Google account; never edits or deletes them.'],
       ['Import', 'Stored in artifact store with SHA-256; genesis.model.v1 also registers a model.'],
     ],
   },

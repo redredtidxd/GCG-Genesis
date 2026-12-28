@@ -100,7 +100,7 @@ monitoring-only and never starts training jobs.
   HTTP deployment is clearly marked **not fully secure**; HTTP is not adequate for credentials on a
   public network. Genesis is ready for HTTPS via `GENESIS_PUBLIC_APP_URL=https://...`,
   `GENESIS_COOKIE_SECURE=true` and `GENESIS_ALLOW_INSECURE_HTTP=false`.
-- **Google Drive** — OAuth 2.0 with minimal `drive.file` scope, encrypted tokens, folder browser,
+- **Google Drive** — OAuth 2.0 with read-only `drive.readonly` scope, encrypted tokens, folder browser,
   name search, format/kind filters, size and date columns, import status, and model import to
   artifact storage or Model Studio (`genesis.model.v1` JSON). Supports `.safetensors`, `.bin`,
   `.pt`, `.pth`, `.gguf`, `.onnx`, `.json`, tokenizers and configs. Google requires an HTTPS

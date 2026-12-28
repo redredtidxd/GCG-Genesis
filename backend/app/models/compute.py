@@ -25,7 +25,9 @@ class ComputeEnvironment(Base):
     __tablename__ = "compute_environments"
     __table_args__ = (
         CheckConstraint(
-            "provider IN ('colab', 'local', 'remote_linux')", name="provider_valid"
+            "provider IN ('colab', 'kaggle', 'runpod', 'vast_ai', 'lambda_labs', "
+            "'paperspace', 'lightning_ai', 'custom', 'local', 'remote_linux')",
+            name="provider_valid",
         ),
         CheckConstraint(
             "status IN ('pending', 'connected', 'disconnected', 'revoked')",

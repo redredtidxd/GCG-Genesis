@@ -25,8 +25,10 @@ unless `GENESIS_EXPOSE_DOCS=true`.
 | GET | `/system/security` | admin/owner | Production security diagnosis: HTTPS, Secure cookies, docs exposure, admin endpoints, sensitive exposure, production config, CSRF/session controls |
 | GET | `/admin/users` | owner | List accounts and roles |
 | PATCH | `/admin/users/{id}/role` | owner + CSRF | Set an account role to `user` or `admin` (owner role cannot be reassigned) |
-| GET | `/integrations/google-drive/status` | session | Drive OAuth configuration, redirect URI, HTTPS requirement, connection state |
-| POST | `/integrations/google-drive/connect` | session + CSRF | Create OAuth authorization URL (PKCE, `drive.file` scope) |
+| GET | `/integrations/google-drive/status` | session | Drive OAuth configuration, requested read-only scope, redirect URI, HTTPS requirement, connection state |
+| GET | `/compute/agent/script/gpu_watcher_agent.py` | none | Download the public GPU Watcher agent script |
+| GET | `/compute/agent/notebook/colab_genesis_agent.ipynb` | none | Download the public GPU Watcher notebook for Colab or Kaggle |
+| POST | `/integrations/google-drive/connect` | session + CSRF | Create OAuth authorization URL (PKCE, read-only `drive.readonly` scope) |
 | GET | `/integrations/google-drive/callback` | session | OAuth callback; redirects to `/google-drive?connected=1` or `?drive_error=<code>` |
 | POST | `/integrations/google-drive/disconnect` | session + CSRF | Revoke tokens and delete stored credentials |
 | GET | `/integrations/google-drive/files` | session | Browse folders, search, filter by kind, read format and import status |

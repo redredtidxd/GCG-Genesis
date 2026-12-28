@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Query, Request, status
+from fastapi.responses import FileResponse
 
 from app.api.deps import CsrfAuth, CurrentAuth, DbSession
 from app.schemas.compute import (
@@ -17,9 +18,38 @@ from app.schemas.compute import (
     ComputeSummaryResponse,
     PairingCodeResponse,
 )
-from app.services import compute_service
+from app.services import compute_asset_service, compute_service
 
 router = APIRouter(prefix="/compute", tags=["GPU Watcher"])
+
+
+def _public_agent_file(name: str) -> FileResponse:
+    path, media_type, filename = compute_asset_service.resolve_public_agent_file(name)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        filename=filename,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get(
+    "/agent/script/gpu_watcher_agent.py",
+    include_in_schema=False,
+    summary="Download the public GPU Watcher agent script",
+)
+def download_gpu_watcher_script() -> FileResponse:
+    return _public_agent_file("gpu_watcher_agent.py")
+
+
+@router.get(
+    "/agent/notebook/colab_genesis_agent.ipynb",
+    include_in_schema=False,
+    summary="Download the public GPU Watcher notebook for Colab or Kaggle",
+)
+def download_colab_notebook() -> FileResponse:
+    return _public_agent_file("colab_genesis_agent.ipynb")
+
 
 def _agent_token(authorization: str | None) -> str:
     if not authorization:

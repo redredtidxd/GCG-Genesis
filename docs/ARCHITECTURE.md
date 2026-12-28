@@ -562,8 +562,9 @@ The standalone Checkpoints page and Overview checkpoint summary remain explanato
 
 ### GPU Watcher protocol and notifications
 
-- **Entities.** `compute_environments` stores owner, name, provider (`colab`, `local`,
-  `remote_linux`), status (`pending`, `connected`, `disconnected`, `revoked`), runtime status
+- **Entities.** `compute_environments` stores owner, name, provider (`colab`, `kaggle`, `runpod`,
+  `vast_ai`, `lambda_labs`, `paperspace`, `lightning_ai`, `custom`, `local`, `remote_linux`),
+  status (`pending`, `connected`, `disconnected`, `revoked`), runtime status
   (`unknown`, `active`, `terminated`), workload (`unknown`, `idle`, `genesis_job`, `external`),
   hashed pairing code and expiry, heartbeat timestamps, state revision, and agent version.
   `compute_agent_tokens` stores hashed temporary bearer tokens with expiry and revocation.
@@ -805,7 +806,7 @@ no longer have an artifact row. Deleting a project also cleans up its unreferenc
 | `tokenizers` | id, owner_id FK, project_id FK, name, identifier, version, algorithm (`bpe`, `wordpiece`, `unigram`), vocab_size requested, actual_vocab_size nullable, special_tokens JSON, normalization JSON, pre_tokenization JSON, decoder JSON, training_config JSON, source (`trained`, `imported`), source_provenance JSON, artifact_id FK nullable, artifact_sha256 nullable, artifact_size_bytes nullable, status (`queued`, `training`, `ready`, `failed`), error_code, error_message, language_metadata JSON, notes, created_at, updated_at. Unique `(project_id, identifier, version)`. Immutable version records; artifact key derives from SHA-256. |
 | `dataset_tokenizations` | id, owner_id FK, dataset_version_id FK, tokenizer_id FK, run_number, token_count nullable, document_count nullable, failed_document_count nullable, status (`queued`, `running`, `completed`, `failed`), processing_config JSON, result_metadata JSON, error_code, error_message, created_at, started_at, completed_at. Unique `(dataset_version_id, tokenizer_id, run_number)`. Never modifies `dataset_versions`. |
 | `model_initializations` | id, owner_id FK, model_id FK, model_version_id FK, architecture_key, model_family, config JSON, estimated_param_count, actual_param_count, param_match, param_breakdown JSON, seed, device, dtype, config_hash, initialization_hash, provenance JSON, weights_persisted (false), created_at. Immutable provenance; no weights stored. |
-| `compute_environments` | id, owner_id FK, name, provider (`colab`, `local`, `remote_linux`), status (`pending`, `connected`, `disconnected`, `revoked`), runtime_status (`unknown`, `active`, `terminated`), workload_kind, workload_job_id, pairing_code_hash, pairing_expires_at, heartbeat timestamps, agent_version, connected_at, revoked_at, state_revision, created_at, updated_at. |
+| `compute_environments` | id, owner_id FK, name, provider (`colab`, `kaggle`, `runpod`, `vast_ai`, `lambda_labs`, `paperspace`, `lightning_ai`, `custom`, `local`, `remote_linux`), status (`pending`, `connected`, `disconnected`, `revoked`), runtime_status (`unknown`, `active`, `terminated`), workload_kind, workload_job_id, pairing_code_hash, pairing_expires_at, heartbeat timestamps, agent_version, connected_at, revoked_at, state_revision, created_at, updated_at. |
 | `compute_agent_tokens` | id, environment_id FK, owner_id, token_hash, agent_version, expires_at, revoked_at, created_at. Only hashes stored. |
 | `compute_gpu_devices` | id, environment_id FK, device_index, name, memory_total_mb, memory_used_mb, utilization_percent, present, last_status, last_seen_at, unique environment + device index. |
 | `compute_events` | id, owner_id, environment_id FK, device_index nullable, event_type, summary, details JSON, created_at. |

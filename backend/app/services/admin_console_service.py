@@ -1228,7 +1228,7 @@ def build_security(db: Session, settings: Settings, current_session_id: str | No
             "origin_validation": True,
             "rate_limit_backend": "redis" if redis_status()[0] else "in_memory",
             "rate_limit_redis_configured": bool(settings.redis_url),
-            "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+            "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         },
     )
 

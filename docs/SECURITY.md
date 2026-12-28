@@ -5,8 +5,8 @@
 > owner-only. The public `/health` payload no longer exposes the database dialect and `/status`
 > returns only availability, service and public version. `/system/security` diagnoses HTTPS, Secure
 > cookies, docs exposure, admin endpoint protection, sensitive exposure and production settings; an
-> HTTP deployment is never reported as fully secure. Google Drive uses OAuth 2.0 with the minimal
-> `drive.file` scope, PKCE S256, hashed single-use state and Fernet-encrypted tokens at rest. See
+> HTTP deployment is never reported as fully secure. Google Drive uses OAuth 2.0 with the read-only
+> `drive.readonly` scope, PKCE S256, hashed single-use state and Fernet-encrypted tokens at rest. See
 > `docs/SECURITY_AUDIT.md` for the repository secret audit and `docs/DEPLOYMENT.md` for HTTP/HTTPS
 > and Google Drive setup.
 

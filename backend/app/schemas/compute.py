@@ -4,7 +4,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.schemas.common import UtcDatetime
 
-ComputeProvider = Literal["colab", "local", "remote_linux"]
+ComputeProvider = Literal[
+    "colab",
+    "kaggle",
+    "runpod",
+    "vast_ai",
+    "lambda_labs",
+    "paperspace",
+    "lightning_ai",
+    "custom",
+    "local",
+    "remote_linux",
+]
 EnvironmentStatus = Literal["pending", "connected", "disconnected", "revoked"]
 RuntimeStatus = Literal["unknown", "active", "terminated"]
 WorkloadKind = Literal["unknown", "idle", "genesis_job", "external"]

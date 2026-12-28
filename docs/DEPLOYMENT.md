@@ -360,23 +360,27 @@ secrets. Note any deviation in the deployment record before opening access to ex
 
 ## 10.4 Google Drive integration (optional)
 
-1. In Google Cloud Console create an OAuth 2.0 Client ID of type **Web application**.
-2. Add the redirect URI exactly as shown in **Google Drive** inside Genesis (default:
+1. In Google Cloud Console create or select a project and enable the **Google Drive API**.
+2. In the OAuth consent screen choose **External**, add your Google account as a test user while
+   the app is in Testing, and add the scope
+   `https://www.googleapis.com/auth/drive.readonly`.
+3. Create an OAuth 2.0 Client ID of type **Web application** and add the redirect URI exactly as
+   shown in **Google Drive** inside Genesis (default:
    `<GENESIS_PUBLIC_APP_URL>/api/v1/integrations/google-drive/callback`). Google accepts HTTPS
    redirect URIs for public hosts; plain HTTP only works for `localhost` during local development.
-3. Set in `/etc/genesis/genesis.env`: `GENESIS_GOOGLE_OAUTH_CLIENT_ID`,
+4. Set in `/etc/genesis/genesis.env`: `GENESIS_GOOGLE_OAUTH_CLIENT_ID`,
    `GENESIS_GOOGLE_OAUTH_CLIENT_SECRET`, and `GENESIS_INTEGRATION_ENCRYPTION_KEY` (long random
    value, for example `openssl rand -base64 48`). `GENESIS_GOOGLE_DRIVE_REDIRECT_URI` is optional.
-4. Restart `genesis-api`. Open **Google Drive** in the sidebar and select **Connect Google Drive**.
-   Genesis requests the minimal `drive.file` scope, stores tokens encrypted at rest, and lets you
-   browse folders, search, filter formats, and import model files into artifact storage or Model
-   Studio (`genesis.model.v1` JSON with a selected project).
-5. Use only the `drive.file` scope; do not add broader scopes. Never ask users to paste their
+5. Restart `genesis-api`. Open **Google Drive** in the sidebar and select **Connect Google Drive**.
+   Genesis requests the read-only `drive.readonly` scope (plus basic profile email), stores tokens
+   encrypted at rest, and lets you browse folders, search, filter formats, and import model files
+   into artifact storage or Model Studio (`genesis.model.v1` JSON with a selected project).
+6. Genesis never asks for write, upload, share or delete access. Never ask users to paste their
    Google password into Genesis. Tokens stay server-side and are never returned to the browser.
-6. Verify the full flow on HTTPS: connect, list files, import a test file, disconnect, and confirm
+7. Verify the full flow on HTTPS: connect, list files, import a test file, disconnect, and confirm
    stored tokens are removed and revocation was attempted. Until this real flow succeeds, treat
    Google Drive as **not operational**.
-7. Re-running the installer preserves the existing environment file and appends
+8. Re-running the installer preserves the existing environment file and appends
    `GENESIS_INTEGRATION_ENCRYPTION_KEY` if it is missing. Do not rotate that key while Drive
    connections exist; changing it makes encrypted tokens unreadable.
 

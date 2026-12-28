@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     expose_docs: bool = True
     max_request_bytes: int = 1_000_000
 
-    # Google Drive integration (OAuth 2.0, minimal drive.file scope).
+    # Google Drive integration (OAuth 2.0, read-only drive.readonly scope).
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
     google_drive_redirect_uri: str = ""

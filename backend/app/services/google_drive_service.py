@@ -1,4 +1,4 @@
-"""Google Drive integration with OAuth 2.0 and minimal drive.file scope.
+"""Google Drive integration with OAuth 2.0 and read-only Drive scope.
 
 The integration stores OAuth tokens encrypted at rest (Fernet key derived from
 GENESIS_INTEGRATION_ENCRYPTION_KEY). OAuth state values are stored only as
@@ -60,7 +60,7 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 DRIVE_API_URL = "https://www.googleapis.com/drive/v3"
-DRIVE_SCOPE = "openid email https://www.googleapis.com/auth/drive.file"
+DRIVE_SCOPE = "openid email https://www.googleapis.com/auth/drive.readonly"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 STATE_TTL_MINUTES = 10
 
@@ -83,7 +83,7 @@ CONFIG_JSON_NAMES = {
 SUPPORTED_FORMATS = sorted(WEIGHT_EXTENSIONS | {"json"})
 IMPORTABLE_EXTENSIONS = WEIGHT_EXTENSIONS | {"json"}
 
-# Kept as a separate symbol so tests and the API can assert the minimal scope.
+# Kept as a separate symbol so tests and the API can assert the read-only scope.
 OAUTH_SCOPE = DRIVE_SCOPE
 
 
@@ -171,6 +171,7 @@ def get_status(db: Session, owner_id: str) -> DriveStatusResponse:
         connected=connection is not None,
         account_email=connection.google_email if connection else None,
         scope=connection.scope if connection else None,
+        scope_requested=DRIVE_SCOPE,
         redirect_uri=uri,
         redirect_uri_https=https_ok,
         https_required=not https_ok,
@@ -357,7 +358,7 @@ def complete_authorization(db: Session, owner_id: str, code: str, state: str) ->
         action="google_drive.connected",
         resource_type="integration",
         resource_id="google-drive",
-        summary=f"Connected Google Drive account{f' {email}' if email else ''} with drive.file scope.",
+        summary=f"Connected Google Drive account{f' {email}' if email else ''} with read-only Drive scope.",
         details={"scope": DRIVE_SCOPE},
     )
     db.commit()

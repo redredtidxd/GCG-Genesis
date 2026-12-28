@@ -1425,7 +1425,7 @@ def _build_guides(
         SetupGuide(
             key="google_drive",
             title="Google Drive",
-            summary="Connect Google Drive so users can import datasets from their own Drive.",
+            summary="Connect Google Drive so users can browse and import files from their own Drive with read-only access.",
             status="ok" if settings.google_oauth_client_id and settings.google_oauth_client_secret and settings.integration_encryption_key else "not_configured",
             steps=[
                 SetupStep(
@@ -1441,7 +1441,7 @@ def _build_guides(
                 SetupStep(
                     title="Configure the OAuth consent screen",
                     detail="Choose External (or Internal for a Workspace organization), set the app name and support email, and add your own Google account as a test user while the app is in Testing.",
-                    technical="Scopes used: openid, email, https://www.googleapis.com/auth/drive.file (only files the user selects).",
+                    technical="Scopes used: openid, email, https://www.googleapis.com/auth/drive.readonly (list, search and download Drive files; never edit or delete). Add the drive.readonly scope in the OAuth consent screen.",
                 ),
                 SetupStep(
                     title="Create OAuth client credentials",

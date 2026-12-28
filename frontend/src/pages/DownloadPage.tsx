@@ -18,13 +18,23 @@ export function DownloadPage() {
         <p className="text-[12px] leading-5">
           <strong>Do not mix pairing codes.</strong> Genesis Compute Agent (this page) works only
           with a Workers pairing code from <strong>Workers → Add Worker</strong>. GPU Watcher uses
-          its own agent (the Colab notebook or <code>agent/gpu_watcher_agent.py</code>) and its own
+          its own agent (the Colab/Kaggle notebook or the downloadable Python script) and its own
           code from <strong>GPU Watcher → Add environment</strong>. A GPU Watcher code
           (<code>gcg_pair_...</code>) is rejected by Genesis Compute Agent.
         </p>
       </Alert>
 
       <AgentDownloadPanel />
+
+      <Alert variant="info">
+        <p className="text-[12px] leading-5">
+          <strong>Rented or cloud Linux GPU server?</strong> Open <strong>Workers → Add Worker</strong>{' '}
+          and copy the one-line Linux command. It downloads Genesis Compute Agent, pairs the server and
+          runs it headless so Genesis can send isolated jobs to that GPU. To only monitor a GPU on
+          RunPod, Vast.ai, Lambda, Paperspace, Lightning AI, Kaggle, Colab or a custom server, use{' '}
+          <strong>GPU Watcher → Add environment</strong>, which gives you the notebook or command.
+        </p>
+      </Alert>
 
       <section className="panel overflow-hidden" aria-labelledby="desktop-privacy-heading">
         <div className="border-b border-line px-5 py-4">

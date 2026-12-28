@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  Check,
   ChevronRight,
   Cloud,
+  Copy,
   Download,
   FileJson,
   FileText,
@@ -81,6 +83,7 @@ export function GoogleDrivePage() {
   const [statusLoading, setStatusLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [copiedRedirect, setCopiedRedirect] = useState(false);
 
   const [listing, setListing] = useState<DriveFileListResponse | null>(null);
   const [filesLoading, setFilesLoading] = useState(false);
@@ -129,7 +132,7 @@ export function GoogleDrivePage() {
     const driveError = searchParams.get('drive_error');
     if (!connected && !driveError) return;
     if (connected) {
-      push({ kind: 'success', title: 'Google Drive connected', description: 'The account is linked with drive.file scope.' });
+      push({ kind: 'success', title: 'Google Drive connected', description: 'The account is linked with read-only Drive access.' });
     } else if (driveError) {
       push({
         kind: 'error',
@@ -205,6 +208,22 @@ export function GoogleDrivePage() {
       .catch(() => undefined);
     return () => controller.abort();
   }, [connected, reloadKey, importingId]);
+
+  const copyRedirectUri = async () => {
+    if (!status?.redirect_uri) return;
+    try {
+      await navigator.clipboard.writeText(status.redirect_uri);
+      setCopiedRedirect(true);
+      push({ kind: 'success', title: 'Redirect URI copied' });
+      window.setTimeout(() => setCopiedRedirect(false), 2000);
+    } catch {
+      push({
+        kind: 'error',
+        title: 'Copy failed',
+        description: 'Select the redirect URI and copy it manually.',
+      });
+    }
+  };
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -300,7 +319,7 @@ export function GoogleDrivePage() {
       <PageHeader
         eyebrow="Integrations"
         title="Google Drive"
-        description="Connect a Google account with the minimal drive.file scope, browse folders, search model files, and import them into Genesis."
+        description="Connect a Google account with read-only Drive access, browse folders, search model files, and import them into Genesis."
         actions={
           <Button variant="secondary" onClick={refresh} loading={statusLoading || filesLoading}>
             <RefreshCw size={14} aria-hidden="true" />
@@ -334,13 +353,15 @@ export function GoogleDrivePage() {
                       Connected as <span className="font-medium text-ink">{status.account_email ?? 'Google account'}</span>
                     </p>
                     <p className="mt-1 font-mono text-[10.5px] leading-4 text-faint">
-                      Scope: {status.scope || 'https://www.googleapis.com/auth/drive.file'}
+                      Scope: {status.scope || status.scope_requested || 'https://www.googleapis.com/auth/drive.readonly'}
                     </p>
                   </>
                 ) : (
                   <p className="mt-1 max-w-[680px] text-[12.5px] leading-5 text-muted">
-                    Only files you open or select with Genesis are shared. Genesis requests{' '}
-                    <code className="font-mono text-[11px] text-subtle">drive.file</code>, not full Drive access.
+                    Genesis requests read-only access{' '}
+                    (<code className="font-mono text-[11px] text-subtle">drive.readonly</code>) to list,
+                    search and download files you choose. It never edits, uploads, shares or deletes your
+                    Drive files.
                   </p>
                 )}
               </div>
@@ -369,14 +390,81 @@ export function GoogleDrivePage() {
               <Alert variant="warning">
                 <p className="font-medium">Google Drive is not configured for this Genesis workspace yet.</p>
                 <p className="mt-1">
-                  Ask the workspace administrator to finish the Google Drive integration setup, then
-                  try again. No server settings are managed from this page.
-                </p>
-                <p className="mt-1.5">
-                  An administrator creates an OAuth 2.0 Client ID (Web application) in Google Cloud
-                  Console and registers the redirect URI shown below.
+                  An administrator must finish the Google Cloud OAuth setup. Follow the steps below,
+                  then restart the API and reload this page.
                 </p>
               </Alert>
+              <div className="mt-4 rounded-md border border-line bg-canvas p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12px] font-medium text-ink">Administrator setup (one time)</p>
+                  <Button variant="secondary" size="sm" onClick={() => void copyRedirectUri()}>
+                    {copiedRedirect ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                    {copiedRedirect ? 'Copied' : 'Copy redirect URI'}
+                  </Button>
+                </div>
+                <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[11.5px] leading-5 text-subtle">
+                  <li>
+                    Create or select a project in{' '}
+                    <a
+                      href="https://console.cloud.google.com/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-accent-bright hover:underline"
+                    >
+                      Google Cloud Console
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    Enable the{' '}
+                    <a
+                      href="https://console.cloud.google.com/apis/library/drive.googleapis.com"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-accent-bright hover:underline"
+                    >
+                      Google Drive API
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    In the{' '}
+                    <a
+                      href="https://console.cloud.google.com/apis/credentials/consent"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-accent-bright hover:underline"
+                    >
+                      OAuth consent screen
+                    </a>
+                    , choose External, add your Google account as a test user, and add the scope{' '}
+                    <code className="break-all font-mono text-[10.5px]">https://www.googleapis.com/auth/drive.readonly</code>.
+                  </li>
+                  <li>
+                    In{' '}
+                    <a
+                      href="https://console.cloud.google.com/apis/credentials"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-accent-bright hover:underline"
+                    >
+                      Credentials
+                    </a>
+                    , create an OAuth client ID (Web application) and add this Authorized redirect URI:{' '}
+                    <code className="break-all font-mono text-[10.5px] text-muted">{status.redirect_uri}</code>
+                  </li>
+                  <li>
+                    Add <code className="font-mono text-[10.5px]">GENESIS_GOOGLE_OAUTH_CLIENT_ID</code> and{' '}
+                    <code className="font-mono text-[10.5px]">GENESIS_GOOGLE_OAUTH_CLIENT_SECRET</code> to the
+                    server environment, then restart <code className="font-mono text-[10.5px]">genesis-api</code>.
+                  </li>
+                </ol>
+                {status.missing_config.length > 0 ? (
+                  <p className="mt-3 break-all font-mono text-[10.5px] leading-4 text-warning-bright">
+                    Missing now: {status.missing_config.join(', ')}
+                  </p>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -470,7 +558,7 @@ export function GoogleDrivePage() {
                         setPageToken(undefined);
                       }
                     }}
-                    placeholder="Search files and folders in your authorized Drive…"
+                    placeholder="Search files and folders in your Drive…"
                     aria-label="Search Google Drive files"
                     className="control h-9 w-full pl-9"
                   />
@@ -554,7 +642,7 @@ export function GoogleDrivePage() {
                   description={
                     searchTerm
                       ? 'No authorized Drive items match this search. Try another term or open a different folder.'
-                      : 'This folder is empty or contains no items visible to the drive.file scope.'
+                      : 'This folder is empty or contains no items readable by the selected Google account.'
                   }
                 />
               </div>

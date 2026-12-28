@@ -10,6 +10,7 @@ class DriveStatusResponse(BaseModel):
     connected: bool
     account_email: str | None = None
     scope: str | None = None
+    scope_requested: str = ""
     redirect_uri: str
     redirect_uri_https: bool
     https_required: bool

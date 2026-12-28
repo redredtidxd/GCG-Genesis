@@ -35,7 +35,7 @@ def read_drive_status(auth: DriveAuth, db: DbSession) -> DriveStatusResponse:
 @router.post(
     "/connect",
     response_model=DriveConnectResponse,
-    summary="Create a Google OAuth 2.0 authorization URL with drive.file scope and PKCE",
+    summary="Create a Google OAuth 2.0 authorization URL with read-only Drive scope and PKCE",
 )
 def start_drive_connection(auth: DriveCsrfAuth, db: DbSession) -> DriveConnectResponse:
     return google_drive_service.build_authorization_url(db, auth.user.id)

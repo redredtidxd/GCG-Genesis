@@ -26,9 +26,9 @@ import { ApiError, computeApi, systemApi, workersApi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { detectBrowserDevice, describeBrowserDevice, type BrowserDeviceInfo } from '@/lib/device';
 import { formatDateTime, formatNumber, formatRelativeDate, pluralize } from '@/lib/format';
+import { computeProviderLabel } from '@/lib/computeProviders';
 import type {
   ComputeEnvironment,
-  ComputeProvider,
   DiagnosticCheck,
   DiagnosticsResponse,
   PublicStatusResponse,
@@ -61,13 +61,6 @@ function workerStatusTone(status: WorkerResponse['status']): BadgeTone {
   if (status === 'pending' || status === 'draining') return 'warning';
   if (status === 'revoked') return 'danger';
   return 'neutral';
-}
-
-function providerLabel(provider: ComputeProvider): string {
-  if (provider === 'colab') return 'Google Colab';
-  if (provider === 'local') return 'Local GPU agent';
-  if (provider === 'remote_linux') return 'Remote Linux agent';
-  return provider;
 }
 
 function computeStatusTone(status: ComputeEnvironment['status']): BadgeTone {
@@ -253,7 +246,7 @@ function buildOnboardingSteps({
       key: 'compute',
       title: 'GPU Watcher environment connected (optional)',
       description:
-        'Connect Google Colab, a local GPU, or a remote Linux environment to monitor its GPU hardware. GPU Watcher is monitoring-only; jobs run on Workers.',
+        'Connect Google Colab, Kaggle, GPU cloud servers (RunPod, Vast.ai, Lambda, Paperspace), a local GPU, or any custom server to monitor GPU hardware. GPU Watcher is monitoring-only; jobs run on Workers.',
       required: false,
       verified: connectedEnvironments.length > 0,
       detail: environmentsLoading
@@ -480,8 +473,8 @@ function ComputeHardwareColumn({
         </Badge>
       </div>
       <p className="mt-1.5 text-[11.5px] leading-5 text-muted">
-        Google Colab, local GPU, and remote Linux monitoring agents report GPU hardware through
-        heartbeats. Monitoring only; real isolated jobs run on Workers.
+        Colab, Kaggle, GPU cloud servers and custom Linux/GPU servers report GPU hardware through
+        the GPU Watcher agent heartbeats. Monitoring only; real isolated jobs run on Workers.
       </p>
 
       {loading && environments.length === 0 ? (
@@ -495,8 +488,8 @@ function ComputeHardwareColumn({
         </p>
       ) : environments.length === 0 ? (
         <div className="mt-3 rounded-md border border-dashed border-line px-3 py-2.5 text-[11.5px] leading-5 text-faint">
-          No GPU Watcher environment is connected yet. Add Google Colab or another agent in GPU
-          Watcher to see its reported GPU hardware.
+          No GPU Watcher environment is connected yet. Add Google Colab, Kaggle, a rented GPU cloud
+          server or a custom GPU machine in GPU Watcher to see its reported GPU hardware.
         </div>
       ) : (
         <ul className="mt-3 space-y-2">
@@ -508,7 +501,7 @@ function ComputeHardwareColumn({
                     {environment.name}
                   </p>
                   <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
-                    {providerLabel(environment.provider)}
+                    {computeProviderLabel(environment.provider)}
                   </p>
                 </div>
                 <Badge tone={computeStatusTone(environment.status)} dot>

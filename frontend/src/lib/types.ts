@@ -1309,7 +1309,17 @@ export interface TutorialProgressResponse {
 // GPU Watcher and notifications
 // ---------------------------------------------------------------------------
 
-export type ComputeProvider = 'colab' | 'local' | 'remote_linux';
+export type ComputeProvider =
+  | 'colab'
+  | 'kaggle'
+  | 'runpod'
+  | 'vast_ai'
+  | 'lambda_labs'
+  | 'paperspace'
+  | 'lightning_ai'
+  | 'custom'
+  | 'local'
+  | 'remote_linux';
 export type EnvironmentStatus = 'pending' | 'connected' | 'disconnected' | 'revoked';
 export type RuntimeStatus = 'unknown' | 'active' | 'terminated';
 export type WorkloadKind = 'unknown' | 'idle' | 'genesis_job' | 'external';
@@ -2345,6 +2355,7 @@ export interface DriveStatus {
   connected: boolean;
   account_email: string | null;
   scope: string | null;
+  scope_requested: string;
   redirect_uri: string;
   redirect_uri_https: boolean;
   https_required: boolean;

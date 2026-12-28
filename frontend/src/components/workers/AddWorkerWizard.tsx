@@ -115,6 +115,7 @@ export function AddWorkerWizard({
   const [pairingError, setPairingError] = useState<string | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [commandCopied, setCommandCopied] = useState(false);
   const [worker, setWorker] = useState<WorkerResponse | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -139,6 +140,7 @@ export function AddWorkerWizard({
       setPairingError(null);
       setRegenerating(false);
       setCopied(false);
+      setCommandCopied(false);
       setWorker(null);
       setPollError(null);
       setVerificationJob(null);
@@ -217,6 +219,26 @@ export function AddWorkerWizard({
         kind: 'error',
         title: 'Copy failed',
         description: 'Select the code and copy it manually.',
+      });
+    }
+  };
+
+  const linuxCommand = pairing
+    ? `curl -fsSL '${window.location.origin}/api/v1/agent/download/linux-amd64-tar' -o genesis-agent.tar.gz && tar -xzf genesis-agent.tar.gz && ./GenesisComputeAgent/GenesisComputeAgent --run --api-url '${window.location.origin}' --pairing-code '${pairing.code}'`
+    : '';
+
+  const copyLinuxCommand = async () => {
+    if (!linuxCommand) return;
+    try {
+      await navigator.clipboard.writeText(linuxCommand);
+      setCommandCopied(true);
+      push({ kind: 'success', title: 'Linux command copied' });
+      window.setTimeout(() => setCommandCopied(false), 2000);
+    } catch {
+      push({
+        kind: 'error',
+        title: 'Copy failed',
+        description: 'Select the command and copy it manually.',
       });
     }
   };
@@ -568,6 +590,31 @@ export function AddWorkerWizard({
                 </li>
               </ol>
             </div>
+
+            {pairing ? (
+              <div className="rounded-lg border border-line bg-canvas p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12px] font-medium text-ink">
+                    Linux GPU server (rented or cloud)
+                  </p>
+                  <Button variant="secondary" size="sm" onClick={() => void copyLinuxCommand()}>
+                    {commandCopied ? (
+                      <Check size={12} aria-hidden="true" />
+                    ) : (
+                      <Copy size={12} aria-hidden="true" />
+                    )}
+                    {commandCopied ? 'Copied' : 'Copy Linux command'}
+                  </Button>
+                </div>
+                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[10.5px] leading-4 text-subtle">
+                  {linuxCommand}
+                </pre>
+                <p className="mt-2 text-[11px] leading-4 text-faint">
+                  Run it in the server terminal over SSH. Works on RunPod, Vast.ai, Lambda, Paperspace,
+                  or any custom Linux GPU server. NVIDIA drivers must be installed by the provider.
+                </p>
+              </div>
+            ) : null}
 
             {pairingError ? <Alert variant="error">{pairingError}</Alert> : null}
             {codeExpired ? (

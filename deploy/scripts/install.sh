@@ -234,7 +234,7 @@ GENESIS_AGENT_DIST_DIR=${DATA_DIR}/agent-dist
 GENESIS_ADMIN_KEY_FILE=${DATA_DIR}/admin.key
 GENESIS_FRONTEND_DIR=${APP_DIR}/frontend/dist
 GENESIS_EXPOSE_DOCS=false
-# Google Drive (OAuth 2.0, scope drive.file). Rellena client id/secret si usas Drive.
+# Google Drive (OAuth 2.0, alcance de solo lectura drive.readonly). Rellena client id/secret si usas Drive.
 GENESIS_GOOGLE_OAUTH_CLIENT_ID=
 GENESIS_GOOGLE_OAUTH_CLIENT_SECRET=
 GENESIS_GOOGLE_DRIVE_REDIRECT_URI=

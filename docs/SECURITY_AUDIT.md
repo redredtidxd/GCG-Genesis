@@ -61,7 +61,7 @@
 - Server hardware, diagnostics, security audit and user administration are protected at the API level with the new role permission matrix (`app/core/permissions.py`): anonymous → 401, regular user → 403, admin/owner allowed. User management is owner-only.
 - The public `/health` payload no longer exposes the database dialect; `/status` returns only availability, service name and public version.
 - New admin-only `/system/security` diagnosis reports HTTPS, Secure cookie consistency, API docs exposure, admin endpoint protection, sensitive data exposure, production configuration and session/CSRF controls. A deployment using HTTP is marked **not fully secure** and shows a clear warning.
-- Google Drive OAuth tokens are encrypted at rest with Fernet (key derived from `GENESIS_INTEGRATION_ENCRYPTION_KEY`). OAuth state is stored hashed, single-use and expires after 10 minutes; PKCE S256 is used; scope is minimal `drive.file`.
+- Google Drive OAuth tokens are encrypted at rest with Fernet (key derived from `GENESIS_INTEGRATION_ENCRYPTION_KEY`). OAuth state is stored hashed, single-use and expires after 10 minutes; PKCE S256 is used; scope is read-only `drive.readonly`.
 - Installer creates `GENESIS_INTEGRATION_ENCRYPTION_KEY` when missing, keeps `GENESIS_EXPOSE_DOCS=false`, keeps `GENESIS_COOKIE_SECURE=false` while the install is HTTP-only, and preserves the existing environment file and database on re-run.
 - Account export excludes OAuth tokens and includes only Drive import metadata.
 
@@ -126,7 +126,7 @@ accessed or modified.
   revocation invalidates them, jobs are allowlisted with validated payloads/results, and release
   downloads verify presence and SHA-256. The new Download Desktop App page tells users what is
   and is not shared and how to disconnect/revoke.
-- **Google Drive:** `drive.file` scope only, PKCE S256, hashed single-use state with expiry,
+- **Google Drive:** read-only `drive.readonly` scope, PKCE S256, hashed single-use state with expiry,
   encrypted tokens at rest, HTTP deployments are refused, disconnect revokes and removes stored
   tokens, and tokens are never returned to the browser.
 - **Errors/logs:** Consistent error envelope, no stack traces to clients, request IDs, generic

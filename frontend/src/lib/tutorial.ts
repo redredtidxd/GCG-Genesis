@@ -1598,9 +1598,9 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'Connect a local environment',
         steps: [
-          'In GPU Watcher, choose Add environment, enter a name, and select Local GPU (official agent).',
+          'In GPU Watcher, choose Add environment, enter a name, and select Local GPU (this PC).',
           'Copy the one-time pairing code before it expires (10 minutes by default).',
-          'On the GPU machine, run the official GPU Watcher agent: python agent/gpu_watcher_agent.py --api-url <your Genesis URL> --pairing-code <code>. It needs Python 3.9+ and uses nvidia-smi when available.',
+          'Download the agent script or copy the ready-to-run command shown in the pairing panel, then run it on the GPU machine. It needs Python 3.9+ and uses nvidia-smi when available.',
           'Never paste this GPU Watcher code into Genesis Compute Agent. Compute Agent only accepts a Workers code from Workers → Add Worker.',
           'Genesis shows the environment as Connected only after valid heartbeats arrive and includes fresh GPU metrics.',
         ],
@@ -1636,10 +1636,10 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'Connect Colab step by step',
         steps: [
-          'In GPU Watcher, choose Add environment, name it, and select Google Colab.',
+          'In GPU Watcher, choose Add environment, name it, and select Google Colab (or Kaggle Notebooks).',
           'Copy the one-time pairing code. It is shown once and expires after 10 minutes by default.',
-          'Open the official Genesis Colab agent notebook in your own Colab account and enter the reachable Genesis URL (HTTPS in production).',
-          'Run the notebook cells and paste the pairing code when prompted. The notebook runs only the official agent.',
+          'In the pairing panel, choose Open in Google Colab or Download notebook (.ipynb) and open it in your own account. Select a GPU runtime and enable Internet access for Kaggle.',
+          'Run the notebook cell and enter the reachable Genesis URL (HTTPS in production) and the pairing code when prompted. The notebook downloads and runs only the official agent.',
           'Genesis shows the environment as Connected after the first valid heartbeat, and lists GPUs as Available, Occupied, or Unknown from that report.',
         ],
       },
@@ -1674,9 +1674,9 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'Connect a remote server',
         steps: [
-          'In GPU Watcher, create an environment with provider Remote Linux server and copy the one-time pairing code.',
-          'On the server, run the official GPU Watcher agent: python agent/gpu_watcher_agent.py --api-url <your Genesis URL> --pairing-code <code>. Use an HTTPS Genesis URL that the server can reach.',
-          'The server needs Python 3.9+, outbound HTTPS access, and nvidia-smi for GPU reporting. Do not paste this GPU Watcher code into Genesis Compute Agent; Compute Agent only uses Workers codes.',
+          'In GPU Watcher, create an environment and choose RunPod, Vast.ai, Lambda Cloud, Paperspace, Lightning AI, Remote Linux server, Custom / other GPU server, or Local GPU, then copy the one-time pairing code.',
+          'In the pairing panel, copy the ready-to-run command (it downloads the official script from your Genesis URL) and run it on the server over SSH or its web terminal. Use an HTTPS Genesis URL that the server can reach.',
+          'The server needs Python 3.9+, outbound HTTPS access, and nvidia-smi for GPU reporting. Do not paste this GPU Watcher code into Genesis Compute Agent; Compute Agent only uses Workers codes. To run jobs on the server, use Workers → Add Worker and copy its Linux command.',
           'Genesis lists the environment under GPU Watcher with fresh hardware, runtime, and workload status.',
         ],
       },
@@ -1702,7 +1702,7 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
       {
         heading: 'One protocol for every provider',
         body: [
-          'The GCG Compute Connector is the boundary between Genesis and compute environments. GPU Watcher currently supports three provider presets: Google Colab, Local GPU, and Remote Linux server. All use the same agent protocol.',
+          'The GCG Compute Connector is the boundary between Genesis and compute environments. GPU Watcher supports notebook providers (Google Colab, Kaggle), GPU cloud providers (RunPod, Vast.ai, Lambda Cloud, Paperspace, Lightning AI) and custom or local servers. All use the same agent protocol.',
           'Owners create environments, issue pairing codes, revoke access, and read status, events, and summaries. Agents exchange a one-time code for a temporary bearer token, then send heartbeats and disconnect reports.',
         ],
       },
@@ -2625,18 +2625,18 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
     id: 'connecting-google-drive',
     category: 'integrations',
     title: 'Connecting Google Drive',
-    summary: 'Link a Google account with OAuth 2.0 and the minimal drive.file scope.',
+    summary: 'Link a Google account with OAuth 2.0 and read-only Drive access.',
     difficulty: 'beginner',
     status: 'available',
     appPath: '/google-drive',
     appLabel: 'Open Google Drive',
-    keywords: ['google drive', 'oauth', 'drive.file', 'connect', 'disconnect', 'tokens'],
+    keywords: ['google drive', 'oauth', 'drive.readonly', 'connect', 'disconnect', 'tokens'],
     sections: [
       {
-        heading: 'Minimal permission',
+        heading: 'Read-only permission',
         body: [
-          'Genesis requests drive.file plus your basic Google profile email. It does not ask for full Drive access: only files you select or open with Genesis become visible to it.',
-          'Tokens are encrypted at rest, and the OAuth state expires after 10 minutes.',
+          'Genesis requests drive.readonly plus your basic Google profile email. This lets Genesis list, search and download files you choose. It never edits, uploads, shares or deletes files in your Drive.',
+          'Tokens are encrypted at rest, and the OAuth state expires after 10 minutes. If Drive is not configured yet, the Google Drive page shows the exact setup steps and redirect URI.',
         ],
       },
       {
@@ -4216,7 +4216,7 @@ const ONBOARDING_LESSON: TutorialLesson = {
       bullets: [
         'Import Manager: scan an authorized uNexus source directory or ZIP, review the preview, confirm a read-only import, verify artifacts, and open the uNexus project view.',
         'uNexus Project: read-only identity, ON-U-001 verification, tokenizer, datasets, weights, checkpoints, historical runs, and provenance.',
-        'Google Drive: connect with drive.file scope, browse and search files, and import model configs, weights, tokenizers, or configs into a project.',
+        'Google Drive: connect with read-only drive.readonly scope, browse and search files, and import model configs, weights, tokenizers, or configs into a project.',
         'GPU Watcher: create monitoring environments, pair the official agent, read reported GPUs and pending-job eligibility, and revoke access.',
         'Notifications: review GPU, runtime, eligibility, and hardware events; preferences affect new notifications only.',
         'Setup & System: browser and connected compute hardware, setup checklist, admin instance diagnostics, and production security diagnosis.',
@@ -4533,7 +4533,7 @@ const CUSTOM_GUIDES: Record<string, TutorialGuideStep[]> = {
   'connecting-google-drive': [
     {
       title: 'Start the OAuth connection',
-      text: 'Open Google Drive from the Develop group and select Connect Google Drive. Genesis requests drive.file plus your basic Google profile email.',
+      text: 'Open Google Drive from the Develop group and select Connect Google Drive. Genesis requests read-only drive.readonly access plus your basic Google profile email, and never edits or deletes Drive files.',
       clickTarget: {
         label: 'Connect Google Drive',
         where: 'Google Drive page header',

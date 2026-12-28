@@ -750,6 +750,32 @@ def test_rate_limiters_throttle_heartbeats_and_pairing(client, owner):
     assert int(limited.headers["retry-after"]) > 0
 
 
+def test_external_gpu_providers_and_public_agent_downloads(client, owner):
+    for provider in (
+        "kaggle",
+        "runpod",
+        "vast_ai",
+        "lambda_labs",
+        "paperspace",
+        "lightning_ai",
+        "custom",
+    ):
+        created = _create_env(client, owner, name=f"GPU {provider}", provider=provider)
+        assert created["environment"]["provider"] == provider
+
+    from fastapi.testclient import TestClient
+
+    anonymous = TestClient(client.app)
+    script = anonymous.get(f"{API}/compute/agent/script/gpu_watcher_agent.py")
+    assert script.status_code == 200
+    assert "GPU Watcher" in script.text
+    assert "gpu_watcher_agent.py" in script.headers.get("content-disposition", "")
+    notebook = anonymous.get(f"{API}/compute/agent/notebook/colab_genesis_agent.ipynb")
+    assert notebook.status_code == 200
+    assert "gpu_watcher_agent.py" in notebook.text
+    assert notebook.json()["nbformat"] == 4
+
+
 def test_compute_api_imports_without_torch():
     import subprocess
     import sys

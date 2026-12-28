@@ -3,10 +3,13 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Ban,
+  Check,
   CheckCircle2,
   Clock,
   Copy,
   Cpu,
+  Download,
+  ExternalLink,
   KeyRound,
   Plus,
   Server,
@@ -26,6 +29,16 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ContextHelp } from '@/components/tutorial/ContextHelp';
 import { useToast } from '@/context/ToastContext';
 import { ApiError, COMPUTE_CHANGED_EVENT, computeApi } from '@/lib/api';
+import {
+  COLAB_NOTEBOOK_URL,
+  COMPUTE_PROVIDER_GROUPS,
+  COMPUTE_PROVIDERS,
+  NOTEBOOK_DOWNLOAD_URL,
+  SCRIPT_DOWNLOAD_URL,
+  computeProviderInfo,
+  computeProviderLabel,
+  gpuWatcherScriptCommand,
+} from '@/lib/computeProviders';
 import { formatDateTime, formatNumber, formatRelativeDate, pluralize } from '@/lib/format';
 import type {
   ComputeEnvironment,
@@ -36,12 +49,6 @@ import type {
   RuntimeStatus,
   WorkloadKind,
 } from '@/lib/types';
-
-const PROVIDERS: Array<{ value: ComputeProvider; label: string }> = [
-  { value: 'colab', label: 'Google Colab' },
-  { value: 'local', label: 'Local GPU (official agent)' },
-  { value: 'remote_linux', label: 'Remote Linux server' },
-];
 
 const WORKLOAD_LABELS: Record<WorkloadKind, string> = {
   idle: 'Idle',
@@ -55,10 +62,6 @@ const RUNTIME_LABELS: Record<RuntimeStatus, string> = {
   terminated: 'Terminated',
   unknown: 'Unknown',
 };
-
-function providerLabel(provider: ComputeProvider): string {
-  return PROVIDERS.find((item) => item.value === provider)?.label ?? provider;
-}
 
 function formatMemoryMb(value: number | null | undefined): string {
   if (value === null || value === undefined) return 'Unknown';
@@ -156,7 +159,7 @@ function EnvironmentCard({
             <Badge tone={environmentTone(env.status)} dot>
               {environmentLabel(env.status)}
             </Badge>
-            <Badge tone="outline">{providerLabel(env.provider)}</Badge>
+            <Badge tone="outline">{computeProviderLabel(env.provider)}</Badge>
             {env.workload.kind === 'genesis_job' ? (
               <Badge tone="accent">Workload: {env.workload.job_id ?? 'Genesis job'}</Badge>
             ) : null}
@@ -306,7 +309,25 @@ function PairingPanel({
 }) {
   const { push } = useToast();
   const [copied, setCopied] = useState(false);
-  const isColab = pairing.environment.provider === 'colab';
+  const [commandCopied, setCommandCopied] = useState(false);
+  const info = computeProviderInfo(pairing.environment.provider);
+  const usesNotebook = Boolean(info.usesNotebook);
+  const scriptCommand = gpuWatcherScriptCommand(window.location.origin, pairing.pairing_code);
+
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(scriptCommand);
+      setCommandCopied(true);
+      push({ kind: 'success', title: 'Command copied' });
+      window.setTimeout(() => setCommandCopied(false), 2000);
+    } catch {
+      push({
+        kind: 'error',
+        title: 'Copy failed',
+        description: 'Select the command and copy it manually.',
+      });
+    }
+  };
 
   const copyCode = async () => {
     try {
@@ -351,11 +372,88 @@ function PairingPanel({
       </p>
       <p className="mt-2 text-[11.5px] leading-5 text-faint">
         Expires {formatDateTime(pairing.pairing_expires_at)} ({pairing.pairing_code_ttl_minutes}{' '}
-        minutes).{' '}
-        {isColab
-          ? 'In your own Colab notebook, open the official Genesis Colab agent notebook, enter your reachable Genesis URL and this code, and run the agent cell. Only this authorized agent reports hardware; it never starts jobs or accesses your Google account.'
-          : 'On the GPU computer, run the official GPU Watcher agent from the Genesis repository: python agent/gpu_watcher_agent.py --api-url <your Genesis URL> --pairing-code <this code>. It needs Python 3.9+ and uses nvidia-smi for GPU details when available.'}
+        minutes). Provider: <span className="text-subtle">{info.label}</span>.
       </p>
+
+      <div className="mt-4 rounded-md border border-line bg-canvas p-4">
+        <p className="text-[12px] font-medium text-ink">Connect this {info.label} environment</p>
+        <p className="mt-1 text-[11.5px] leading-5 text-muted">{info.hint}</p>
+
+        {usesNotebook ? (
+          <>
+            <ol className="mt-3 space-y-1.5 text-[11.5px] leading-5 text-subtle">
+              <li>1. Open the official notebook in your own account (download it first if your provider asks for a notebook file).</li>
+              <li>2. Enable a GPU runtime and Internet access for the notebook.</li>
+              <li>3. Run the cell and enter the Genesis URL and the pairing code shown above.</li>
+            </ol>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {pairing.environment.provider === 'colab' ? (
+                <a
+                  href={COLAB_NOTEBOOK_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-[12px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <ExternalLink size={13} aria-hidden="true" />
+                  Open in Google Colab
+                </a>
+              ) : (
+                <a
+                  href={info.url ?? 'https://www.kaggle.com/code'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-[12px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <ExternalLink size={13} aria-hidden="true" />
+                  Open {info.label}
+                </a>
+              )}
+              <a
+                href={NOTEBOOK_DOWNLOAD_URL}
+                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Download size={13} aria-hidden="true" />
+                Download notebook (.ipynb)
+              </a>
+              <a
+                href={SCRIPT_DOWNLOAD_URL}
+                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Download size={13} aria-hidden="true" />
+                Download agent script
+              </a>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-3 text-[11.5px] leading-5 text-subtle">
+              Run these commands in the GPU server terminal (SSH or web terminal). Python 3.9+ is
+              recommended; nvidia-smi is used for GPU details when available.
+            </p>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-line bg-canvas px-3 py-2.5 font-mono text-[10.5px] leading-4 text-subtle">
+              {scriptCommand}
+            </pre>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void copyCommand()}>
+                {commandCopied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                {commandCopied ? 'Copied' : 'Copy command'}
+              </Button>
+              <a
+                href={SCRIPT_DOWNLOAD_URL}
+                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3 text-[12px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Download size={13} aria-hidden="true" />
+                Download agent script
+              </a>
+            </div>
+          </>
+        )}
+
+        <p className="mt-3 text-[11px] leading-4 text-faint">
+          Monitoring only. To run training jobs on a GPU server you rent or own, use Workers →
+          Genesis Compute Agent instead.
+        </p>
+      </div>
     </section>
   );
 }
@@ -579,9 +677,9 @@ export function ComputePage() {
             Add a compute environment
           </h2>
           <p className="mt-1.5 text-[12px] leading-5 text-muted">
-            Genesis creates a one-time pairing code for the GPU Watcher agent (the Colab notebook
-            or agent/gpu_watcher_agent.py). It exchanges the code for a temporary token and reports
-            hardware and runtime status. This is separate from Genesis Compute Agent used in
+            Choose a notebook (Colab, Kaggle) or any GPU cloud/server you rent. Genesis creates a
+            one-time pairing code for the GPU Watcher monitoring agent and shows the exact notebook
+            or command on the next step. This is separate from Genesis Compute Agent used in
             Workers to run jobs; the pairing codes are not interchangeable.
           </p>
           <form onSubmit={(event) => void handleCreate(event)} noValidate className="mt-4 space-y-4">
@@ -600,15 +698,19 @@ export function ComputePage() {
                   autoComplete="off"
                 />
               </Field>
-              <Field label="Provider" hint="Only the user-initiated agent connects; no automatic login.">
+              <Field label="Provider" hint={computeProviderInfo(provider).hint}>
                 <Select
                   value={provider}
                   onChange={(event) => setProvider(event.target.value as ComputeProvider)}
                 >
-                  {PROVIDERS.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
+                  {COMPUTE_PROVIDER_GROUPS.map((group) => (
+                    <optgroup key={group} label={group}>
+                      {COMPUTE_PROVIDERS.filter((item) => item.group === group).map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </Select>
               </Field>
@@ -655,7 +757,7 @@ export function ComputePage() {
           <EmptyState
             icon={Cpu}
             title="No compute environments"
-            description="Add an environment, run the official GPU Watcher agent (the Colab notebook or agent/gpu_watcher_agent.py) inside your own Colab or GPU runtime, and enter the one-time GPU Watcher pairing code. Genesis only reports what that authorized agent observes. To run jobs on your own computer, use Workers with Genesis Compute Agent instead."
+            description="Add an environment for Google Colab, Kaggle, RunPod, Vast.ai, Lambda, Paperspace, Lightning AI, a rented server, or a custom GPU machine. Genesis gives you the official notebook or exact command plus a one-time GPU Watcher pairing code. It only reports what that authorized agent observes. To run jobs on your own or rented GPU server, use Workers with Genesis Compute Agent instead."
             action={
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus size={14} aria-hidden="true" />

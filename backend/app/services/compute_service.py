@@ -56,7 +56,18 @@ from app.schemas.compute import (
 from app.schemas.model import ModelConfig
 from app.services import artifact_service, audit_service, notification_service
 
-PROVIDERS = ("colab", "local", "remote_linux")
+PROVIDERS = (
+    "colab",
+    "kaggle",
+    "runpod",
+    "vast_ai",
+    "lambda_labs",
+    "paperspace",
+    "lightning_ai",
+    "custom",
+    "local",
+    "remote_linux",
+)
 TRAINING_JOB_KIND = "training.run"
 GPU_AVAILABLE_MAX_UTILIZATION = 10.0
 GPU_AVAILABLE_MAX_MEMORY_RATIO = 0.10

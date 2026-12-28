@@ -228,7 +228,8 @@ def test_google_drive_configuration_and_https_requirement(client, owner, monkeyp
     assert started.status_code == 200, started.text
     url = started.json()["authorization_url"]
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert "drive.file" in url
+    assert "drive.readonly" in url
+    assert "drive.file" not in url
     assert "code_challenge_method=S256" in url
     assert "access_type=offline" in url
 
