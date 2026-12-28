@@ -516,6 +516,10 @@ export function AddWorkerWizard({
                 For your security the code is shown only in this wizard. If it expires or is exposed,
                 regenerate it; any older code is cancelled immediately.
               </p>
+              <p className="mt-2 text-[11.5px] leading-5 text-warning-bright">
+                Use this Workers code only in Genesis Compute Agent. A GPU Watcher code
+                (gcg_pair_...) is different and is rejected here.
+              </p>
             </div>
 
             <div>
@@ -677,8 +681,10 @@ export function AddWorkerWizard({
               </Alert>
             ) : !pairedOnce ? (
               <Alert variant="info">
-                Pairing codes are single-use. If pairing fails or the agent reports an error, check
-                that the Genesis URL and code are correct, then generate a new code if needed.
+                Pairing codes are single-use. If the agent says the code expired or is invalid
+                immediately, make sure you pasted a Workers code (gcg_wkr_enroll_...), not a GPU
+                Watcher code (gcg_pair_...). Check that the Genesis URL is correct, then generate a
+                new Workers code if needed.
               </Alert>
             ) : null}
 

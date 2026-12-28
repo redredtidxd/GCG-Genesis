@@ -394,7 +394,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     prerequisites: ['A Genesis account with access to Workers.', 'Another computer running Windows 10/11 x64 or Linux x86_64 with outbound access to your Genesis URL.'],
     how: [
       'Open Workers and click Add Worker. Enter a worker name, optional description, type, and tags.',
-      'Copy the single-use pairing code from Step 2. It expires automatically and is shown only once.',
+      'Copy the single-use Workers pairing code from Step 2. It expires automatically and is shown only once. Never use a GPU Watcher code here.',
       'Download the official Genesis Compute Agent from the Download Official Agent section and install it on that computer.',
       'In the agent, enter your Genesis URL and the pairing code, then click Connect.',
       'Complete Step 4 hardware verification and use compatibility checks before sending isolated jobs or starting training.',
@@ -417,6 +417,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     expected: 'Worker shows online with real hardware values, jobs run only on compatible online workers you own, and disconnect, reconnect, and revocation are visible in worker events.',
     errors: [
       { problem: 'Pairing code expired or was already used', fix: 'Generate a new single-use pairing code in Workers. Codes expire automatically and can never be reused.' },
+      { problem: 'Compute Agent rejects the code immediately', fix: 'Make sure the code came from Workers → Add Worker (gcg_wkr_enroll_...). GPU Watcher codes (gcg_pair_...) only work with the GPU Watcher agent or Colab notebook. Generate a new Workers code and enter that in Genesis Compute Agent.' },
       { problem: 'Worker offline after a job starts', fix: 'Check the network, heartbeat timeout, and agent logs. Running jobs recover safely when the agent stops heartbeating.' },
       { problem: 'Job stays queued', fix: 'Open the worker details and compatibility panel. Usually no compatible online worker is available or the worker is disabled or draining.' },
       { problem: 'GPU or CUDA not shown', fix: 'Update the graphics driver and install a 64-bit Python with a matching PyTorch build on the worker, then reconnect.' },
@@ -460,7 +461,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     example: 'A Colab T4 runtime reports 15,360 MB VRAM. Genesis shows the connected environment and GPU data in GPU Watcher. Stopping the cell marks it disconnected after 45 seconds.',
     expected: 'Connected environment with real GPU data, disconnect detected on stop, revoked or expired tokens rejected, and no automatic job execution.',
     errors: [
-      { problem: 'Pairing fails from Colab', fix: 'Confirm the Genesis URL is reachable from Colab (HTTPS or public tunnel) and the code was not expired or reused.' },
+      { problem: 'Pairing fails from Colab', fix: 'Confirm the Genesis URL is reachable from Colab (HTTPS or public tunnel) and the code came from GPU Watcher (gcg_pair_...), not from Workers. Also check that the code was not expired or reused.' },
       { problem: 'No GPU reported', fix: 'The Colab runtime has no GPU assigned, or nvidia-smi is unavailable. Choose a GPU runtime in Colab.' },
       { problem: 'Environment disconnected', fix: 'The notebook cell stopped or slept. Re-run the agent with a new pairing code.' },
     ],
@@ -526,7 +527,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Open the desktop app, enter your Genesis URL (for example https://genesis.example.com), and save it.',
       'Use Check connection to verify the address is reachable.',
       'Sign in inside the Genesis view using your normal account.',
-      'Optional local hardware agent: create a worker in Workers or an environment in GPU Watcher, copy the single-use pairing code, enter it in the desktop agent panel, and connect.',
+      'Optional GPU Watcher monitoring only: create an environment in GPU Watcher, copy its code (gcg_pair_...), and use it in the desktop app local agent panel. The desktop app runs gpu_watcher_agent.py and needs Python 3.9+. For jobs on a computer, use Workers with Genesis Compute Agent and a Workers code instead.',
       'Review logs, update the Genesis URL, or disconnect the agent from the desktop app.',
       'Uninstall from Windows Settings → Apps. User configuration and logs live in the app data folder and can be removed there.',
     ],
@@ -539,7 +540,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       'Install the Windows installer (or run the portable build).',
       'Enter your Genesis URL and check the connection.',
       'Sign in with your account.',
-      'Optional: pair the local hardware agent with a code from Workers or GPU Watcher.',
+      'Optional: pair the desktop app local monitoring agent with a GPU Watcher code only. Workers codes work only in Genesis Compute Agent.',
       'Close the app or uninstall it when finished.',
     ],
     example: 'A Windows laptop connects to a Genesis workspace. The user signs in through the desktop window, and optionally pairs the local agent so the workspace sees the laptop GPU.',

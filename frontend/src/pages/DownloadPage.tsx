@@ -2,16 +2,27 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, EyeOff, Laptop, Settings2, ShieldCheck } from 'lucide-react';
 
 import { AgentDownloadPanel } from '@/components/workers/AgentDownloadPanel';
+import { Alert } from '@/components/ui/Alert';
 import { PageHeader } from '@/components/ui/PageHeader';
 
 export function DownloadPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Desktop"
-        title="Download Desktop App"
-        description="Install Genesis Desktop to connect your computer, detect your available hardware and manage your authorized local compute resources. The desktop app is optional: you can use Genesis fully from a browser without installing anything."
+        eyebrow="Downloads"
+        title="Download Agent for Your Computer"
+        description="Install the official agent on a computer you own to connect it, report its real hardware, and manage authorized local compute. You can use Genesis fully from a browser without installing anything."
       />
+
+      <Alert variant="info">
+        <p className="text-[12px] leading-5">
+          <strong>Do not mix pairing codes.</strong> Genesis Compute Agent (this page) works only
+          with a Workers pairing code from <strong>Workers → Add Worker</strong>. GPU Watcher uses
+          its own agent (the Colab notebook or <code>agent/gpu_watcher_agent.py</code>) and its own
+          code from <strong>GPU Watcher → Add environment</strong>. A GPU Watcher code
+          (<code>gcg_pair_...</code>) is rejected by Genesis Compute Agent.
+        </p>
+      </Alert>
 
       <AgentDownloadPanel />
 

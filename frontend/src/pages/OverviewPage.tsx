@@ -515,7 +515,7 @@ export function OverviewPage() {
                 className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
               >
                 <MonitorDown size={14} aria-hidden="true" />
-                Download Desktop App
+                Download Agent
               </Link>
               <Link
                 to="/workers"

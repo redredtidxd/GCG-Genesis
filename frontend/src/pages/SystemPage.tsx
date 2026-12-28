@@ -1073,7 +1073,7 @@ export function SystemPage() {
             to="/download"
             className="rounded font-medium text-accent-bright underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Download Desktop App
+            Download Compute Agent
           </Link>
         </p>
       </Alert>

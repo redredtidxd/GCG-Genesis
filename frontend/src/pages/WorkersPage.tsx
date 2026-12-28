@@ -314,8 +314,10 @@ export default function WorkersPage() {
                 {pairingCode.code}
               </code>
               <p className="mt-1.5 text-[11.5px] leading-4">
-                Shown once and expires {formatDateTime(pairingCode.expiresAt)}. Enter it in Genesis
-                Compute Agent on the other computer. Generating another code or pairing consumes it.
+                Shown once and expires {formatDateTime(pairingCode.expiresAt)}. Enter it only in
+                Genesis Compute Agent on the other computer (Workers agent). Do not use a GPU
+                Watcher code here: those codes only work with the GPU Watcher agent. Generating
+                another code or pairing consumes it.
               </p>
             </div>
             <div className="flex shrink-0 gap-2">

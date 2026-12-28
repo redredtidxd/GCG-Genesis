@@ -130,6 +130,11 @@ python agent/release_metadata.py --dist agent/dist --output agent/dist/release
 
 ## Pairing with Genesis
 
+Genesis Compute Agent pairs only with a Workers pairing code from **Workers → Add Worker**
+(`gcg_wkr_enroll_...`). It does not accept GPU Watcher pairing codes (`gcg_pair_...`). GPU Watcher
+monitoring uses its own agent (`agent/gpu_watcher_agent.py` or the Colab notebook) and a code from
+**GPU Watcher → Add environment**. Do not mix the two codes.
+
 Use the Workers page in the Genesis UI:
 
 1. Open **Workers**.

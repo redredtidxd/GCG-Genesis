@@ -1600,7 +1600,8 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
         steps: [
           'In GPU Watcher, choose Add environment, enter a name, and select Local GPU (official agent).',
           'Copy the one-time pairing code before it expires (10 minutes by default).',
-          'On the GPU machine, run the official GPU Watcher agent with your Genesis URL and the one-time pairing code.',
+          'On the GPU machine, run the official GPU Watcher agent: python agent/gpu_watcher_agent.py --api-url <your Genesis URL> --pairing-code <code>. It needs Python 3.9+ and uses nvidia-smi when available.',
+          'Never paste this GPU Watcher code into Genesis Compute Agent. Compute Agent only accepts a Workers code from Workers → Add Worker.',
           'Genesis shows the environment as Connected only after valid heartbeats arrive and includes fresh GPU metrics.',
         ],
       },
@@ -1674,8 +1675,8 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
         heading: 'Connect a remote server',
         steps: [
           'In GPU Watcher, create an environment with provider Remote Linux server and copy the one-time pairing code.',
-          'On the server, run the official agent with the Genesis URL and one-time pairing code. Use an HTTPS Genesis URL that the server can reach.',
-          'The server needs Python 3.9+, outbound HTTPS access, and nvidia-smi for GPU reporting.',
+          'On the server, run the official GPU Watcher agent: python agent/gpu_watcher_agent.py --api-url <your Genesis URL> --pairing-code <code>. Use an HTTPS Genesis URL that the server can reach.',
+          'The server needs Python 3.9+, outbound HTTPS access, and nvidia-smi for GPU reporting. Do not paste this GPU Watcher code into Genesis Compute Agent; Compute Agent only uses Workers codes.',
           'Genesis lists the environment under GPU Watcher with fresh hardware, runtime, and workload status.',
         ],
       },
@@ -1824,7 +1825,7 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
         text: 'The Add Worker wizard guides you through four steps. Step 1 creates the worker and Step 2 shows a temporary single-use pairing code.',
         bullets: [
           'Enter a worker name, optional description, computer type, and optional tags.',
-          'Copy the pairing code shown in Step 2. It expires automatically and works once.',
+          'Copy the Workers pairing code shown in Step 2. It expires automatically and works once. It is not a GPU Watcher code.',
           'If it expires or is lost, click Regenerate or New pairing code in Genesis.',
           'No permanent worker credential is ever shown in Genesis.',
         ],
@@ -1836,6 +1837,7 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
         text: 'Open Genesis Compute Agent on the other computer, enter the same Genesis URL you use in your browser, paste the code, and press Connect.',
         bullets: [
           'Use the exact address you open in your browser, normally HTTPS.',
+          'Paste only a Workers code from Workers → Add Worker (gcg_wkr_enroll_...). GPU Watcher codes (gcg_pair_...) do not work in Genesis Compute Agent.',
           'The pairing code is consumed on the first successful connect and cannot be reused.',
           'Expired, used, or revoked codes show a clear error in the agent.',
         ],
@@ -1942,7 +1944,7 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
           'If the code expires or is lost, click Regenerate in the wizard or New pairing code on the worker details.',
           'Permanent worker credentials are never shown in Genesis. Only the temporary code is displayed.',
         ],
-        note: 'Creating the worker identity does not connect the computer. The computer becomes paired only after the agent connects with a valid code.',
+        note: 'Creating the worker identity does not connect the computer. The computer becomes paired only after Genesis Compute Agent connects with a valid Workers code. GPU Watcher pairing codes use a different agent and do not work here.',
       },
       {
         heading: 'Enter the Genesis URL and pairing code in the agent',
@@ -1954,7 +1956,7 @@ const BASE_TUTORIAL_LESSONS: TutorialLesson[] = [
           'If the code expired, was already used, or the worker was revoked, pairing fails with a clear error. Generate a new code in Genesis; a used code can never be reused.',
           'On success the agent stores only its issued worker credential in its per-user configuration folder and sends heartbeats. Step 3 of the wizard changes from waiting to paired.',
         ],
-        note: 'Pairing codes and temporary credentials are stored only as hashes on the Genesis side. Generating a new code invalidates the previous one.',
+        note: 'Pairing codes and temporary credentials are stored only as hashes on the Genesis side. Generating a new code invalidates the previous one. If the agent rejects a fresh code immediately, confirm the code came from Workers → Add Worker, not from GPU Watcher.',
       },
       {
         heading: 'Verify hardware, GPU, CUDA, and PyTorch',

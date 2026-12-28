@@ -8,8 +8,8 @@ import {
   Copy,
   Cpu,
   KeyRound,
-  MonitorDown,
   Plus,
+  Server,
   RefreshCw,
   XCircle,
 } from 'lucide-react';
@@ -306,6 +306,7 @@ function PairingPanel({
 }) {
   const { push } = useToast();
   const [copied, setCopied] = useState(false);
+  const isColab = pairing.environment.provider === 'colab';
 
   const copyCode = async () => {
     try {
@@ -344,11 +345,16 @@ function PairingPanel({
         </Button>
       </div>
       <p className="mt-3 text-[12px] leading-5 text-muted">{pairing.message}</p>
-      <p className="mt-1 text-[11.5px] leading-5 text-faint">
+      <p className="mt-2 rounded-md border border-warning/30 bg-warning-soft/20 px-3 py-2 text-[11.5px] leading-5 text-warning-bright">
+        This code is only for the GPU Watcher agent. It does not work in Genesis Compute Agent,
+        which pairs only with a code from Workers → Add Worker.
+      </p>
+      <p className="mt-2 text-[11.5px] leading-5 text-faint">
         Expires {formatDateTime(pairing.pairing_expires_at)} ({pairing.pairing_code_ttl_minutes}{' '}
-        minutes). In your own Colab notebook, open the official Genesis Colab agent notebook, enter
-        your reachable Genesis URL and this code, and run the agent cell. Only this authorized agent
-        reports hardware; it never starts jobs or accesses your Google account.
+        minutes).{' '}
+        {isColab
+          ? 'In your own Colab notebook, open the official Genesis Colab agent notebook, enter your reachable Genesis URL and this code, and run the agent cell. Only this authorized agent reports hardware; it never starts jobs or accesses your Google account.'
+          : 'On the GPU computer, run the official GPU Watcher agent from the Genesis repository: python agent/gpu_watcher_agent.py --api-url <your Genesis URL> --pairing-code <this code>. It needs Python 3.9+ and uses nvidia-smi for GPU details when available.'}
       </p>
     </section>
   );
@@ -537,11 +543,11 @@ export function ComputePage() {
         actions={
           <>
             <Link
-              to="/download"
+              to="/workers"
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3.5 text-[13px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <MonitorDown size={14} aria-hidden="true" />
-              Download Desktop App
+              <Server size={14} aria-hidden="true" />
+              Workers &amp; Compute Agent
             </Link>
             <Button variant="secondary" size="md" onClick={() => void load(false)}>
               <RefreshCw size={14} aria-hidden="true" />
@@ -573,8 +579,10 @@ export function ComputePage() {
             Add a compute environment
           </h2>
           <p className="mt-1.5 text-[12px] leading-5 text-muted">
-            Genesis creates a one-time pairing code. The official agent exchanges it for a
-            temporary token and then reports hardware and runtime status.
+            Genesis creates a one-time pairing code for the GPU Watcher agent (the Colab notebook
+            or agent/gpu_watcher_agent.py). It exchanges the code for a temporary token and reports
+            hardware and runtime status. This is separate from Genesis Compute Agent used in
+            Workers to run jobs; the pairing codes are not interchangeable.
           </p>
           <form onSubmit={(event) => void handleCreate(event)} noValidate className="mt-4 space-y-4">
             {createError ? <Alert variant="error">{createError}</Alert> : null}
@@ -647,7 +655,7 @@ export function ComputePage() {
           <EmptyState
             icon={Cpu}
             title="No compute environments"
-            description="Add an environment, run the official Genesis agent inside your own Colab or GPU runtime, and enter the one-time pairing code. Genesis only reports what that authorized agent observes."
+            description="Add an environment, run the official GPU Watcher agent (the Colab notebook or agent/gpu_watcher_agent.py) inside your own Colab or GPU runtime, and enter the one-time GPU Watcher pairing code. Genesis only reports what that authorized agent observes. To run jobs on your own computer, use Workers with Genesis Compute Agent instead."
             action={
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus size={14} aria-hidden="true" />

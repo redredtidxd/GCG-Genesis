@@ -268,6 +268,15 @@ class AgentCore:
         self._connected = False
         self._set(status="connecting", error=None, message="Detecting hardware and connecting...", api_url=url)
         self.log(f"Connecting to {url}...")
+        if code.startswith("gcg_pair_"):
+            message = (
+                "That is a GPU Watcher pairing code. Genesis Compute Agent only accepts a "
+                "Workers pairing code from Workers → Add Worker. Open Workers in Genesis, "
+                "create a worker, and paste its code here."
+            )
+            self._set(status="error", error=message, message=message)
+            self.log(f"Connect failed: {message}")
+            return
         try:
             detected = detect_hardware(str(config.get("python_runtime") or ""))
             capabilities = self._build_capabilities(detected)

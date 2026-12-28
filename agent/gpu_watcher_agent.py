@@ -218,6 +218,13 @@ def run(args: argparse.Namespace) -> int:
     if not pairing_code:
         print("A pairing code is required.", file=sys.stderr)
         return 2
+    if pairing_code.startswith("gcg_wkr_enroll_") or pairing_code.startswith("gcg_wkr_"):
+        print(
+            "This is a Workers pairing code. GPU Watcher needs a code from GPU Watcher → "
+            "Add environment; use Genesis Compute Agent with Workers codes instead.",
+            file=sys.stderr,
+        )
+        return 2
 
     try:
         paired = pair(api_url, pairing_code)
